@@ -988,7 +988,11 @@ export const useGameWebSocket = () => {
   
   const navigate = useNavigate()
   
-  const socketUrl = import.meta.env.VITE_WS_URL || 'wss://cabo.kashyap.ch/ws'
+  const defaultSocketUrl =
+    window.location.protocol === 'https:'
+      ? `wss://${window.location.host}/ws`
+      : `ws://${window.location.host}/ws`
+  const socketUrl = import.meta.env.VITE_WS_URL || defaultSocketUrl
 
   const {
     sendMessage,
