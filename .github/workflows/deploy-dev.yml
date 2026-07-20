@@ -1,0 +1,50 @@
+name: Deploy development
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-development
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to cabo-dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: development
+      url: https://cabo-dev.kashyap.ch
+
+    steps:
+      - name: Check out deployment tooling
+        uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DROPLET_SSH_PRIVATE_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DROPLET_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Deploy commit
+        env:
+          DEPLOY_HOST: ${{ secrets.DROPLET_HOST }}
+          DEPLOY_USER: ${{ secrets.DROPLET_USER }}
+          DEPLOY_PORT: ${{ vars.DROPLET_SSH_PORT }}
+          TARGET_COMMIT: ${{ github.sha }}
+        run: |
+          port="${DEPLOY_PORT:-22}"
+          ssh -o BatchMode=yes -o ConnectTimeout=10 -p "$port" \
+            "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            bash -s -- dev "$TARGET_COMMIT" < deploy/scripts/deploy.sh
