@@ -21,6 +21,21 @@ class AlreadyInRoomError(Exception):
         self.current_room = current_room
 
 
+def choose_unique_nickname(nickname: str, existing_names: List[str]) -> str:
+    """Return a case-insensitively unique room nickname."""
+    normalized_names = {name.casefold() for name in existing_names}
+    if nickname.casefold() not in normalized_names:
+        return nickname
+
+    for suffix in range(2, 1000):
+        suffix_text = f" {suffix}"
+        candidate = f"{nickname[:100 - len(suffix_text)]}{suffix_text}"
+        if candidate.casefold() not in normalized_names:
+            return candidate
+
+    raise ValueError("Could not assign a unique nickname for this room")
+
+
 @dataclass
 class RoomConfig:
     max_players: int = 6
@@ -124,6 +139,7 @@ class RoomManager:
             .options(selectinload(GameRoom.user_memberships)
                      .selectinload(UserToRoom.user))
             .where(GameRoom.room_code == room_code)
+            .with_for_update()
         )
         room = result.scalar_one_or_none()
 
@@ -172,6 +188,12 @@ class RoomManager:
         if current_players >= max_players:
             raise ValueError(f"Room {room_code} is full")
 
+        session.nickname = choose_unique_nickname(
+            session.nickname,
+            [membership.user.nickname for membership in room.user_memberships],
+        )
+        db.add(session)
+
         # Create join table entry
         user_to_room = UserToRoom(
             user_id=session.user_id,
@@ -182,7 +204,14 @@ class RoomManager:
         room.last_activity = datetime.utcnow()
 
         await db.commit()
-        return room
+        refreshed_room_result = await db.execute(
+            select(GameRoom)
+            .options(selectinload(GameRoom.user_memberships)
+                     .selectinload(UserToRoom.user))
+            .where(GameRoom.room_id == room.room_id)
+            .execution_options(populate_existing=True)
+        )
+        return refreshed_room_result.scalar_one()
 
     async def leave_room(self, db: AsyncSession, session_id: str) -> Optional[str]:
         """Leave the current room. Returns new host_id if host migration happened"""

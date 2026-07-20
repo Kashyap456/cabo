@@ -1,19 +1,44 @@
 import { useEffect } from 'react'
-import { useRoomStore, RoomPhase } from '../../stores/game_state'
+
 import { useGameWebSocket } from '../../api/game_ws'
+import { useRoomStore } from '../../stores/game_state'
 import RoomView from './RoomView'
+import RoomEntryState from './RoomEntryState'
+import { useRoomEntry } from '@/hooks/useRoomEntry'
 
 interface RoomProps {
   roomCode: string
 }
 
 export default function Room({ roomCode }: RoomProps) {
-  const { phase, setRoomCode, isReady } = useRoomStore()
-  const { isConnected, isConnecting, connectionStatus } = useGameWebSocket()
+  const { setRoomCode, isReady, reset } = useRoomStore()
+  const entry = useRoomEntry(roomCode)
+  const { isConnected, isConnecting, connectionStatus } = useGameWebSocket(
+    entry.isJoined,
+  )
 
   useEffect(() => {
-    setRoomCode(roomCode)
-  }, [roomCode, setRoomCode])
+    if (entry.isJoined) {
+      reset()
+      setRoomCode(roomCode.toUpperCase())
+    }
+  }, [entry.isJoined, reset, roomCode, setRoomCode])
+
+  if (entry.isPending) {
+    return <RoomEntryState roomCode={roomCode} pending />
+  }
+
+  if (entry.error) {
+    return (
+      <RoomEntryState
+        roomCode={roomCode}
+        message={entry.error.message}
+        currentRoomCode={entry.error.currentRoom?.room_code}
+        onRetry={entry.retry}
+        onForceJoin={entry.forceJoin}
+      />
+    )
+  }
 
   if (isConnecting || (isConnected && !isReady)) {
     return (

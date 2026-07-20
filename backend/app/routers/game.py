@@ -7,7 +7,7 @@ import uuid
 import logging
 
 from app.core.database import get_db
-from app.middleware.session import get_current_session
+from app.middleware.session import require_session
 from app.models import UserSession, GameRoom
 from services.room_manager import RoomManager, AlreadyInRoomError
 from services.game_orchestrator import GameOrchestrator
@@ -36,6 +36,7 @@ class CreateRoomResponse(BaseModel):
 class JoinRoomResponse(BaseModel):
     success: bool
     room: Dict[str, Any]
+    player: Dict[str, Any]
 
 
 class RoomResponse(BaseModel):
@@ -82,7 +83,7 @@ def serialize_room(room: GameRoom) -> Dict[str, Any]:
 async def create_room(
     request: CreateRoomRequest,
     db: AsyncSession = Depends(get_db),
-    current_session: UserSession = Depends(get_current_session)
+    current_session: UserSession = Depends(require_session)
 ):
     """Create a new game room"""
     try:
@@ -123,7 +124,7 @@ async def join_room(
     room_code: str,
     force: bool = False,
     db: AsyncSession = Depends(get_db),
-    current_session: UserSession = Depends(get_current_session)
+    current_session: UserSession = Depends(require_session)
 ):
     """Join an existing room"""
     try:
@@ -136,9 +137,19 @@ async def join_room(
             room_code.upper(),  # Normalize to uppercase
             str(current_session.user_id)
         )
+        session_result = await db.execute(
+            select(UserSession).where(
+                UserSession.user_id == current_session.user_id
+            )
+        )
+        joined_session = session_result.scalar_one()
         return JoinRoomResponse(
             success=True,
-            room=serialize_room(room)
+            room=serialize_room(room),
+            player={
+                "user_id": str(joined_session.user_id),
+                "nickname": joined_session.nickname,
+            },
         )
     except AlreadyInRoomError as e:
         raise HTTPException(
@@ -161,7 +172,7 @@ async def join_room(
 async def leave_room(
     room_code: str,
     db: AsyncSession = Depends(get_db),
-    current_session: UserSession = Depends(get_current_session)
+    current_session: UserSession = Depends(require_session)
 ):
     """Leave the current room"""
     try:
@@ -182,7 +193,7 @@ async def leave_room(
 async def get_room(
     room_code: str,
     db: AsyncSession = Depends(get_db),
-    current_session: UserSession = Depends(get_current_session)
+    current_session: UserSession = Depends(require_session)
 ):
     """Get room information"""
     room = await room_manager.get_room(db, room_code.upper())
@@ -208,7 +219,7 @@ async def get_room(
 
     return RoomResponse(
         room=serialize_room(room),
-        players=[serialize_player(p) for p in players]
+        players=[serialize_player(p, room) for p in players]
     )
 
 
@@ -216,7 +227,7 @@ async def get_room(
 async def start_game(
     room_code: str,
     db: AsyncSession = Depends(get_db),
-    current_session: UserSession = Depends(get_current_session)
+    current_session: UserSession = Depends(require_session)
 ):
     """Start the game (host only)"""
     try:
@@ -252,7 +263,7 @@ async def update_room_config(
     room_code: str,
     request: UpdateConfigRequest,
     db: AsyncSession = Depends(get_db),
-    current_session: UserSession = Depends(get_current_session)
+    current_session: UserSession = Depends(require_session)
 ):
     """Update room configuration (host only)"""
     try:

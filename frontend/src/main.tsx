@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import ReactDOM from 'react-dom/client'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createRouter } from '@tanstack/react-router'
 import axios from 'axios'
 
@@ -8,7 +9,10 @@ import { routeTree } from './routeTree.gen'
 
 import './styles.css'
 import reportWebVitals from './reportWebVitals.ts'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+axios.defaults.baseURL =
+  import.meta.env.VITE_API_BASE_URL || `${window.location.origin}/api`
+axios.defaults.withCredentials = true
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -55,6 +59,3 @@ if (rootElement && !rootElement.innerHTML) {
 // to log results (for example: reportWebVitals(console.log))
 // or send to an analytics endpoint. Learn more: https://bit.ly/CRA-vitals
 reportWebVitals()
-
-axios.defaults.baseURL = import.meta.env.VITE_API_BASE_URL || `${window.location.origin}/api`
-axios.defaults.withCredentials = true

@@ -233,6 +233,12 @@ export default function RoomView() {
       <NicknameModal
         open={nicknameModalOpen}
         onOpenChange={setNicknameModalOpen}
+        onNicknameUpdated={(updatedNickname) =>
+          sendMessage({
+            type: 'update_nickname',
+            nickname: updatedNickname,
+          })
+        }
       />
       <LayoutGroup>
         {/* Nickname board - show in waiting room or when game status not visible */}
@@ -243,6 +249,8 @@ export default function RoomView() {
               <span className="text-amber-900 font-bold text-lg">{nickname}</span>
               <button
                 onClick={() => setNicknameModalOpen(true)}
+                aria-label="Change nickname"
+                title="Change nickname"
                 className="text-amber-700 hover:text-amber-900 transition-colors cursor-pointer"
               >
                 <Pencil size={18} />
