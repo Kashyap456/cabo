@@ -9,24 +9,20 @@ from app.models.room import GameRoom
 from app.models.user_to_room import UserToRoom
 
 
-GUEST_NAME_PLACES = (
-    "Baja",
-    "Cabo",
-    "Pacific",
-    "Sierra",
-    "Todos Santos",
-)
-
-GUEST_NAME_MOODS = (
-    "Breeze",
-    "Cactus",
-    "Drift",
-    "Dune",
-    "Marina",
-    "Oasis",
-    "Sunrise",
-    "Sunset",
-    "Tide",
+GUEST_NAMES = (
+    "Agent 99",
+    "Ethan Hunt",
+    "George Smiley",
+    "Harry Palmer",
+    "Illya Kuryakin",
+    "James Bond",
+    "Jason Bourne",
+    "Lorraine Broughton",
+    "Mata Hari",
+    "Maxwell Smart",
+    "Napoleon Solo",
+    "Nikita Mears",
+    "Sydney Bristow",
 )
 
 
@@ -36,10 +32,7 @@ class NicknameConflictError(ValueError):
 
 def generate_guest_nickname() -> str:
     """Generate a friendly provisional name for a new session."""
-    place = secrets.choice(GUEST_NAME_PLACES)
-    mood = secrets.choice(GUEST_NAME_MOODS)
-    number = secrets.randbelow(90) + 10
-    return f"{place} {mood} {number}"
+    return secrets.choice(GUEST_NAMES)
 
 
 class SessionManager:

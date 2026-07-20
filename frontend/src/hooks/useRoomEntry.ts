@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import axios from 'axios'
 
 import type { ConflictError } from '@/api/rooms'
@@ -34,40 +34,43 @@ const parseEntryError = (error: unknown): RoomEntryError => {
 
 export const useRoomEntry = (roomCode: string) => {
   const session = useSessionBootstrap()
-  const attemptedEntry = useRef<string | null>(null)
-  const joinMutation = useMutation({
-    mutationFn: (force: boolean) => joinRoom(roomCode.toUpperCase(), force),
+  const [force, setForce] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const normalizedRoomCode = roomCode.toUpperCase()
+  const roomEntry = useQuery({
+    queryKey: [
+      'room-entry',
+      normalizedRoomCode,
+      session.data?.user_id,
+      force,
+      attempt,
+    ],
+    queryFn: () => joinRoom(normalizedRoomCode, force),
+    enabled: session.isSuccess,
+    retry: false,
+    gcTime: 0,
   })
-
-  useEffect(() => {
-    if (!session.data) return
-
-    const entryKey = `${session.data.user_id}:${roomCode.toUpperCase()}`
-    if (attemptedEntry.current === entryKey) return
-
-    attemptedEntry.current = entryKey
-    joinMutation.reset()
-    joinMutation.mutate(false)
-  }, [roomCode, session.data?.user_id])
 
   const retry = () => {
     if (session.isError) {
       session.refetch()
       return
     }
-    joinMutation.mutate(false)
+    setForce(false)
+    setAttempt((value) => value + 1)
   }
-  const forceJoin = () => joinMutation.mutate(true)
+  const forceJoin = () => {
+    setForce(true)
+    setAttempt((value) => value + 1)
+  }
 
   return {
-    isPending:
-      session.isPending ||
-      (session.isSuccess && (joinMutation.isIdle || joinMutation.isPending)),
-    isJoined: joinMutation.isSuccess,
+    isPending: session.isPending || (session.isSuccess && roomEntry.isPending),
+    isJoined: roomEntry.isSuccess,
     error: session.error
       ? parseEntryError(session.error)
-      : joinMutation.error
-        ? parseEntryError(joinMutation.error)
+      : roomEntry.error
+        ? parseEntryError(roomEntry.error)
         : null,
     retry,
     forceJoin,

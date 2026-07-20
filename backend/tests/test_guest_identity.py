@@ -1,4 +1,3 @@
-import re
 import uuid
 from datetime import datetime, timedelta
 
@@ -10,6 +9,7 @@ from services.room_manager import RoomManager, choose_unique_nickname
 from services.session_manager import (
     NicknameConflictError,
     SessionManager,
+    GUEST_NAMES,
     generate_guest_nickname,
 )
 
@@ -30,7 +30,7 @@ def make_session(nickname: str) -> UserSession:
 def test_generate_guest_nickname_is_friendly_and_bounded():
     nickname = generate_guest_nickname()
 
-    assert re.fullmatch(r"[A-Za-z ]+ \d{2}", nickname)
+    assert nickname in GUEST_NAMES
     assert len(nickname) <= 100
 
 
