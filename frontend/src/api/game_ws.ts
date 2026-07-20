@@ -976,7 +976,7 @@ const handleGameEvent = (gameEvent: GameEventMessage) => {
   }
 }
 
-export const useGameWebSocket = () => {
+export const useGameWebSocket = (enabled = true) => {
   const { 
     addPlayer, 
     removePlayer, 
@@ -1003,14 +1003,14 @@ export const useGameWebSocket = () => {
     share: true,  // Share the WebSocket connection across all hook instances
     shouldReconnect: (closeEvent) => {
       // Reconnect unless it was a manual close or auth failure
-      return closeEvent.code !== 1000 && closeEvent.code !== 4001
+      return ![1000, 4001, 4003, 4004].includes(closeEvent.code)
     },
     reconnectAttempts: 5,
     reconnectInterval: 3000,
     onOpen: () => {},
     onClose: (event) => {},
     onError: (event) => {},
-  })
+  }, enabled)
 
   // Handle incoming messages
   useEffect(() => {

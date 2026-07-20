@@ -1,57 +1,71 @@
-import useCreateSession, { useUpdateNickname } from '@/api/auth'
 import * as Dialog from '@radix-ui/react-dialog'
+import axios from 'axios'
 import { useState } from 'react'
+
+import useCreateSession, { useUpdateNickname } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
-import { useRoomStore } from '@/stores/game_state'
-import { useGameWebSocket } from '@/api/game_ws'
 
 interface NicknameModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onNicknameUpdated?: (nickname: string) => void
 }
 
-const NicknameModal = ({ open, onOpenChange }: NicknameModalProps) => {
+const NicknameModal = ({
+  open,
+  onOpenChange,
+  onNicknameUpdated,
+}: NicknameModalProps) => {
   const [nickname, setNickname] = useState('')
-  const { mutate: createSession } = useCreateSession()
-  const { mutate: updateNickname } = useUpdateNickname()
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const createSession = useCreateSession()
+  const updateNickname = useUpdateNickname()
   const { nickname: currentNickname, sessionId } = useAuthStore()
-  const { roomCode } = useRoomStore()
-  const { sendMessage } = useGameWebSocket()
+
+  const getErrorMessage = (error: unknown) => {
+    if (axios.isAxiosError(error)) {
+      return error.response?.data?.detail || 'Unable to update nickname'
+    }
+    return 'Unable to update nickname'
+  }
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setNickname('')
+      setErrorMessage(null)
+    }
+    onOpenChange(nextOpen)
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (nickname.trim()) {
       const trimmedNickname = nickname.trim()
-      
+      setErrorMessage(null)
+
       if (currentNickname && sessionId) {
-        // Update existing session
-        updateNickname(trimmedNickname, {
+        updateNickname.mutate(trimmedNickname, {
           onSuccess: () => {
-            // If in a room, broadcast nickname change via WebSocket
-            if (roomCode) {
-              sendMessage({ 
-                type: 'update_nickname', 
-                nickname: trimmedNickname 
-              })
-            }
+            onNicknameUpdated?.(trimmedNickname)
             setNickname('')
             onOpenChange(false)
-          }
+          },
+          onError: (error) => setErrorMessage(getErrorMessage(error)),
         })
       } else {
-        // Create new session
-        createSession(trimmedNickname, {
+        createSession.mutate(trimmedNickname, {
           onSuccess: () => {
             setNickname('')
             onOpenChange(false)
-          }
+          },
+          onError: (error) => setErrorMessage(getErrorMessage(error)),
         })
       }
     }
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/60" />
         <Dialog.Content
@@ -83,16 +97,27 @@ const NicknameModal = ({ open, onOpenChange }: NicknameModalProps) => {
                 placeholder={currentNickname ? 'New nickname' : 'Your nickname'}
                 className="px-4 py-3 bg-white border-3 border-wood-dark rounded text-wood-darker placeholder-wood-medium/60 focus:outline-none focus:border-yellow-500/80 focus:shadow-gold-glow font-semibold shadow-wood-inset"
                 autoFocus
+                maxLength={100}
               />
+              {errorMessage && (
+                <p className="text-sm font-semibold text-red-900" role="alert">
+                  {errorMessage}
+                </p>
+              )}
               <button
                 type="submit"
+                disabled={createSession.isPending || updateNickname.isPending}
                 className="px-6 py-3 border-4 border-yellow-500/80 text-yellow-100 font-black uppercase tracking-wider rounded shadow-wood-deep hover:shadow-button-hover hover:border-yellow-400 hover:scale-105 active:scale-95 transition-all duration-200 text-shadow-painted"
                 style={{
                   background:
                     'linear-gradient(180deg, #B45309 0%, #92400E 50%, #78350F 100%)',
                 }}
               >
-                {currentNickname ? 'Change' : 'Submit'}
+                {updateNickname.isPending
+                  ? 'Changing...'
+                  : currentNickname
+                    ? 'Change'
+                    : 'Submit'}
               </button>
             </form>
           </div>

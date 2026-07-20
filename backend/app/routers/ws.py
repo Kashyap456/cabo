@@ -224,11 +224,15 @@ async def handle_lobby_message(websocket: WebSocket, session: UserSession, messa
             "room_id": str(current_membership.room_id) if current_membership else None
         })
     elif msg_type == "update_nickname":
-        # Handle nickname update broadcast
-        new_nickname = message.get("nickname")
-        if new_nickname:
-            # Update the session's nickname in memory (already updated in DB via API)
-            session.nickname = new_nickname
+        # The REST endpoint validates and persists nickname changes. Reload it
+        # here rather than trusting a client-provided WebSocket value.
+        session_result = await db.execute(
+            select(UserSession).where(UserSession.user_id == session.user_id)
+        )
+        persisted_session = session_result.scalar_one_or_none()
+        if persisted_session:
+            session.nickname = persisted_session.nickname
+            new_nickname = persisted_session.nickname
             
             # Get the user's current room
             membership_result = await db.execute(

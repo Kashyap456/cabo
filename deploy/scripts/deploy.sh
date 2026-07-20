@@ -45,17 +45,37 @@ fi
 
 echo "Deploying ${commit_sha} to ${environment}"
 cd "$repo_dir"
-git fetch --quiet --prune origin main
-main_sha="$(git rev-parse FETCH_HEAD)"
 
-if ! git cat-file -e "${commit_sha}^{commit}" 2>/dev/null; then
-  echo "Commit ${commit_sha} is not available from origin/main." >&2
-  exit 1
-fi
+if [[ "$environment" == "dev" ]]; then
+  git fetch --quiet --prune origin \
+    "+refs/heads/*:refs/remotes/origin/*"
 
-if ! git merge-base --is-ancestor "$commit_sha" "$main_sha"; then
-  echo "Refusing to deploy a commit that is not part of origin/main." >&2
-  exit 1
+  if ! git cat-file -e "${commit_sha}^{commit}" 2>/dev/null; then
+    echo "Commit ${commit_sha} is not available from an origin branch." >&2
+    exit 1
+  fi
+
+  containing_ref="$(git for-each-ref \
+    --format='%(refname)' \
+    --contains "$commit_sha" \
+    refs/remotes/origin | head -n 1)"
+  if [[ -z "$containing_ref" ]]; then
+    echo "Refusing to deploy a commit that is not on an origin branch." >&2
+    exit 1
+  fi
+else
+  git fetch --quiet --prune origin main
+  main_sha="$(git rev-parse FETCH_HEAD)"
+
+  if ! git cat-file -e "${commit_sha}^{commit}" 2>/dev/null; then
+    echo "Commit ${commit_sha} is not available from origin/main." >&2
+    exit 1
+  fi
+
+  if ! git merge-base --is-ancestor "$commit_sha" "$main_sha"; then
+    echo "Refusing to deploy a commit that is not part of origin/main." >&2
+    exit 1
+  fi
 fi
 
 git checkout --quiet --detach --force "$commit_sha"

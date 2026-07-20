@@ -6,14 +6,18 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.models.session import UserSession
-from services.session_manager import SessionManager
+from services.session_manager import (
+    NicknameConflictError,
+    SessionManager,
+    generate_guest_nickname,
+)
 
 
 router = APIRouter(prefix="/api/sessions", tags=["sessions"])
 
 
 class CreateSessionRequest(BaseModel):
-    nickname: str
+    nickname: Optional[str] = None
 
 
 class UpdateNicknameRequest(BaseModel):
@@ -62,15 +66,19 @@ async def create_session(
     Create a new session for a user with the given nickname.
     Sets a session cookie and returns session details.
     """
-    if not request.nickname or len(request.nickname.strip()) == 0:
+    if request.nickname is not None and len(request.nickname.strip()) == 0:
         raise HTTPException(status_code=400, detail="Nickname cannot be empty")
 
-    if len(request.nickname) > 100:
+    if request.nickname is not None and len(request.nickname) > 100:
         raise HTTPException(
             status_code=400, detail="Nickname too long (max 100 characters)")
 
-    # Create new session
-    session = await session_manager.create_session(request.nickname.strip())
+    nickname = (
+        request.nickname.strip()
+        if request.nickname is not None
+        else generate_guest_nickname()
+    )
+    session = await session_manager.create_session(nickname)
 
     # Set secure HTTP-only cookie
     response.set_cookie(
@@ -133,10 +141,13 @@ async def update_nickname(
             status_code=400, detail="Nickname too long (max 100 characters)")
 
     # Update nickname
-    updated_session = await session_manager.update_nickname(
-        current_session.user_id,
-        request.nickname.strip()
-    )
+    try:
+        updated_session = await session_manager.update_nickname(
+            current_session.user_id,
+            request.nickname.strip()
+        )
+    except NicknameConflictError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
 
     if not updated_session:
         raise HTTPException(status_code=404, detail="Session not found")

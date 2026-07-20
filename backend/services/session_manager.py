@@ -1,10 +1,38 @@
 import uuid
+import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, delete, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select, delete, update, func
 from app.models.session import UserSession
+from app.models.room import GameRoom
+from app.models.user_to_room import UserToRoom
+
+
+GUEST_NAMES = (
+    "Agent 99",
+    "Ethan Hunt",
+    "George Smiley",
+    "Harry Palmer",
+    "Illya Kuryakin",
+    "James Bond",
+    "Jason Bourne",
+    "Lorraine Broughton",
+    "Mata Hari",
+    "Maxwell Smart",
+    "Napoleon Solo",
+    "Nikita Mears",
+    "Sydney Bristow",
+)
+
+
+class NicknameConflictError(ValueError):
+    """Raised when a nickname is already used in the current room."""
+
+
+def generate_guest_nickname() -> str:
+    """Generate a friendly provisional name for a new session."""
+    return secrets.choice(GUEST_NAMES)
 
 
 class SessionManager:
@@ -114,6 +142,33 @@ class SessionManager:
 
         if not session:
             return None
+
+        membership_result = await self.session.execute(
+            select(UserToRoom).where(UserToRoom.user_id == user_id)
+        )
+        membership = membership_result.scalar_one_or_none()
+
+        if membership:
+            # Serialize nickname changes within a room so concurrent updates
+            # cannot both claim the same case-insensitive name.
+            await self.session.execute(
+                select(GameRoom)
+                .where(GameRoom.room_id == membership.room_id)
+                .with_for_update()
+            )
+            conflict_result = await self.session.execute(
+                select(UserSession.user_id)
+                .join(UserToRoom, UserToRoom.user_id == UserSession.user_id)
+                .where(
+                    UserToRoom.room_id == membership.room_id,
+                    UserSession.user_id != user_id,
+                    func.lower(UserSession.nickname) == new_nickname.lower(),
+                )
+            )
+            if conflict_result.scalar_one_or_none():
+                raise NicknameConflictError(
+                    "That nickname is already taken in this room"
+                )
 
         session.nickname = new_nickname
         session.last_accessed = datetime.utcnow()
