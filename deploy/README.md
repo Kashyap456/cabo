@@ -3,9 +3,18 @@
 ## GitHub Actions
 
 Pushes to `main` automatically deploy that exact commit to
-`https://cabo-dev.kashyap.ch`. Production deployments are started manually from
-the **Deploy production** workflow and require the full SHA of a commit that has
-already run successfully in development.
+`https://cabo-dev.kashyap.ch`. The **Deploy development** workflow can also be
+run manually with the name of any pushed branch. Production deployments are
+started manually from the **Deploy production** workflow and require the full
+SHA of a commit on `main` that has already run successfully in development.
+
+To deploy a feature branch from the CLI, run the workflow definition from
+`main` and pass the pushed branch name:
+
+```bash
+gh workflow run deploy-dev.yml --ref main \
+  -f target_branch=codex/waiting-room-first
+```
 
 Create `development` and `production` environments in the GitHub repository and
 add these environment secrets to both:
@@ -21,7 +30,8 @@ step before GitHub releases a production deployment.
 
 Both workflows run `deploy/scripts/deploy.sh` over SSH. The script:
 
-- accepts only a full commit SHA contained in `origin/main`
+- accepts development commits reachable from a pushed origin branch
+- accepts production commits only when they are contained in `origin/main`
 - prevents overlapping deployments to the same environment
 - builds and health-checks the backend before publishing the frontend
 - publishes frontend assets through a release symlink

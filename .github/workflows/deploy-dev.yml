@@ -5,6 +5,12 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      target_branch:
+        description: Pushed branch to deploy to cabo-dev
+        required: true
+        default: main
+        type: string
 
 permissions:
   contents: read
@@ -25,6 +31,32 @@ jobs:
     steps:
       - name: Check out deployment tooling
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.sha }}
+          fetch-depth: 0
+
+      - name: Resolve deployment commit
+        id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_COMMIT: ${{ github.sha }}
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+        run: |
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            commit="$PUSH_COMMIT"
+            branch="main"
+          else
+            git check-ref-format --branch "$TARGET_BRANCH" >/dev/null
+            git fetch --no-tags origin \
+              "refs/heads/${TARGET_BRANCH}:refs/remotes/origin/${TARGET_BRANCH}"
+            commit="$(git rev-parse --verify \
+              "refs/remotes/origin/${TARGET_BRANCH}^{commit}")"
+            branch="$TARGET_BRANCH"
+          fi
+
+          echo "Deploying ${branch} at ${commit}"
+          echo "commit=${commit}" >> "$GITHUB_OUTPUT"
+          echo "branch=${branch}" >> "$GITHUB_OUTPUT"
 
       - name: Configure SSH
         env:
@@ -42,7 +74,7 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DROPLET_HOST }}
           DEPLOY_USER: ${{ secrets.DROPLET_USER }}
           DEPLOY_PORT: ${{ vars.DROPLET_SSH_PORT }}
-          TARGET_COMMIT: ${{ github.sha }}
+          TARGET_COMMIT: ${{ steps.target.outputs.commit }}
         run: |
           port="${DEPLOY_PORT:-22}"
           ssh -o BatchMode=yes -o ConnectTimeout=10 -p "$port" \
