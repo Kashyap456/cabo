@@ -4,12 +4,14 @@ import { cn } from '@/lib/utils'
 interface GameTableProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode
   className?: string
+  isMobile?: boolean
   showPositionGuides?: boolean
 }
 
 const GameTable = ({
   children,
   className,
+  isMobile = false,
   showPositionGuides = false,
   ...containerProps
 }: GameTableProps) => {
@@ -43,10 +45,17 @@ const GameTable = ({
       />
 
       {/* Table container */}
-      <div className="relative flex items-center justify-center w-full h-full p-8">
+      <div
+        className={cn(
+          'relative flex items-center justify-center w-full h-full',
+          isMobile ? 'px-2 pt-2 pb-24' : 'p-8',
+        )}
+      >
         <div
           className={cn(
-            'relative w-[85vw] h-[75vh] max-w-[1200px] max-h-[700px]',
+            isMobile
+              ? 'relative w-full h-full'
+              : 'relative w-[85vw] h-[75vh] max-w-[1200px] max-h-[700px]',
             className,
           )}
         >

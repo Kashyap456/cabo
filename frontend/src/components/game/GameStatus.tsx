@@ -1,5 +1,5 @@
-import { motion, AnimatePresence } from 'framer-motion'
-import { useGamePlayStore, GamePhase } from '@/stores/game_play_state'
+import { AnimatePresence, motion } from 'framer-motion'
+import { GamePhase, useGamePlayStore } from '@/stores/game_play_state'
 import { useAuthStore } from '@/stores/auth'
 
 interface GameStatusProps {
@@ -7,7 +7,10 @@ interface GameStatusProps {
   isLandscape?: boolean
 }
 
-const GameStatus = ({ isMobile = false, isLandscape = false }: GameStatusProps) => {
+const GameStatus = ({
+  isMobile = false,
+  isLandscape = false,
+}: GameStatusProps) => {
   const {
     phase,
     specialAction,
@@ -26,17 +29,17 @@ const GameStatus = ({ isMobile = false, isLandscape = false }: GameStatusProps) 
 
   // Collect all active statuses
   const statuses = []
-  
+
   // Stack Give Card phase
   if (phase === GamePhase.STACK_GIVE_CARD && stackGiveTarget) {
     const giver = getPlayerById(stackGiveTarget.fromPlayer)
     const receiver = getPlayerById(stackGiveTarget.toPlayer)
     const isGiver = stackGiveTarget.fromPlayer === currentUserId
-    
+
     statuses.push({
       key: 'stack-give',
       type: 'stack-give',
-      title: isGiver 
+      title: isGiver
         ? '🎁 Stack Success - Your Choice'
         : `🎁 ${giver?.nickname}'s Stack Success`,
       message: isGiver
@@ -128,7 +131,7 @@ const GameStatus = ({ isMobile = false, isLandscape = false }: GameStatusProps) 
           : `👁️ ${actionPlayer?.nickname} is Spying`
         message = isMe
           ? "Click on any opponent's card to secretly view it. Use this knowledge wisely!"
-          : `${actionPlayer?.nickname} is peeking at someone else\'s card. Hope it\'s not yours!`
+          : `${actionPlayer?.nickname} is peeking at someone else's card. Hope it's not yours!`
         color = 'bg-blue-50 border-blue-400'
         break
 
@@ -234,11 +237,13 @@ const GameStatus = ({ isMobile = false, isLandscape = false }: GameStatusProps) 
   if (statuses.length === 0) return null
 
   return (
-    <div className={
-      isMobile && !isLandscape
-        ? "absolute left-1/2 top-1/2 -translate-x-1/2 translate-y-20 z-50 space-y-1 max-w-[180px]"
-        : "fixed top-4 left-4 z-50 space-y-2 max-w-xs"
-    }>
+    <div
+      className={
+        isMobile && !isLandscape
+          ? 'fixed left-1/2 top-2 -translate-x-1/2 z-30 space-y-1 max-w-[180px]'
+          : 'fixed top-4 left-4 z-50 space-y-2 max-w-xs'
+      }
+    >
       <AnimatePresence>
         {statuses.map((status, index) => (
           <motion.div
@@ -254,10 +259,16 @@ const GameStatus = ({ isMobile = false, isLandscape = false }: GameStatusProps) 
             }}
             className={`${status.color} border-2 rounded-lg ${isMobile ? 'p-2' : 'p-4'} shadow-xl`}
           >
-            <h3 className={`font-semibold ${isMobile ? 'text-xs' : 'text-base'} ${status.titleColor} ${isMobile ? 'mb-1' : 'mb-2'}`}>
+            <h3
+              className={`font-semibold ${isMobile ? 'text-xs' : 'text-base'} ${status.titleColor} ${isMobile ? 'mb-1' : 'mb-2'}`}
+            >
               {status.title}
             </h3>
-            {!isMobile && <p className={`${status.messageColor} text-sm`}>{status.message}</p>}
+            {!isMobile && (
+              <p className={`${status.messageColor} text-sm`}>
+                {status.message}
+              </p>
+            )}
           </motion.div>
         ))}
       </AnimatePresence>

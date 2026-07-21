@@ -54,7 +54,7 @@ def _four_player_contract() -> E2EGameScenario:
         player_names=("Alice", "Bob", "Carmen", "Dmitri"),
         timings=GameTimings(
             setup=4.0,
-            action_resolution=0.8,
+            action_resolution=1.5,
             turn_transition=3.0,
             stack_transition=2.0,
             stack_action=5.0,

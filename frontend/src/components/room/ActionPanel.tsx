@@ -1,11 +1,7 @@
-import {
-  useGamePlayStore,
-  GamePhase,
-  type StackGiveTarget,
-} from '../../stores/game_play_state'
+import { useGamePlayStore, GamePhase } from '../../stores/game_play_state'
 import { useAuthStore } from '../../stores/auth'
 import { useGameWebSocket } from '../../api/game_ws'
-import { useCallback, useState, useEffect } from 'react'
+import { useCallback } from 'react'
 
 interface ActionPanelProps {
   isMobile?: boolean
@@ -117,20 +113,20 @@ export default function ActionPanel({ isMobile = false }: ActionPanelProps) {
 
   return (
     <div
-      className={`rounded-lg border-2 border-yellow-600/60 ${isMobile ? 'p-1' : 'p-3'}`}
+      className={`border-2 border-yellow-600/60 ${isMobile ? 'p-1' : 'rounded-lg p-3'}`}
       style={{
         background:
           'linear-gradient(180deg, rgba(139, 69, 19, 0.95) 0%, rgba(101, 67, 33, 0.95) 100%)',
         boxShadow: '0 4px 20px rgba(0, 0, 0, 0.5)',
       }}
     >
-      <div className="flex flex-col gap-2">
+      <div className={isMobile ? 'flex gap-2' : 'flex flex-col gap-2'}>
         {/* Action buttons with wood/casino styling */}
         <button
           data-testid="action-stack"
           onClick={handleStack}
           disabled={!canCallStack()}
-          className={`relative ${isMobile ? 'px-3 py-1 text-[10px]' : 'px-8 py-2 text-sm'} rounded-lg font-black tracking-wider transition-all transform ${
+          className={`relative ${isMobile ? 'min-h-14 flex-[2] px-5 text-base' : 'px-8 py-2 text-sm'} rounded-lg font-black tracking-wider transition-all transform ${
             canCallStack()
               ? 'hover:scale-105 hover:-translate-y-0.5'
               : 'cursor-not-allowed opacity-40'
@@ -153,7 +149,7 @@ export default function ActionPanel({ isMobile = false }: ActionPanelProps) {
           data-testid="action-skip"
           onClick={handleSkip}
           disabled={!canSkip()}
-          className={`relative ${isMobile ? 'px-3 py-1 text-[10px]' : 'px-8 py-2 text-sm'} rounded-lg font-black tracking-wider transition-all transform ${
+          className={`relative ${isMobile ? 'min-h-14 flex-1 px-3 text-sm' : 'px-8 py-2 text-sm'} rounded-lg font-black tracking-wider transition-all transform ${
             canSkip()
               ? 'hover:scale-105 hover:-translate-y-0.5'
               : 'cursor-not-allowed opacity-40'
@@ -178,7 +174,7 @@ export default function ActionPanel({ isMobile = false }: ActionPanelProps) {
           data-testid="action-cabo"
           onClick={handleCabo}
           disabled={!canCallCabo()}
-          className={`relative ${isMobile ? 'px-4 py-1 text-[10px]' : 'px-10 py-2 text-sm'} rounded-lg font-black tracking-wider transition-all transform ${
+          className={`relative ${isMobile ? 'min-h-14 flex-1 px-3 text-sm' : 'px-10 py-2 text-sm'} rounded-lg font-black tracking-wider transition-all transform ${
             canCallCabo()
               ? 'hover:scale-110 hover:-translate-y-0.5 animate-pulse'
               : 'cursor-not-allowed opacity-40'
@@ -194,11 +190,7 @@ export default function ActionPanel({ isMobile = false }: ActionPanelProps) {
             textShadow: '0 2px 4px rgba(0, 0, 0, 0.5)',
           }}
         >
-          <span
-            className={`text-white ${isMobile ? 'text-[11px]' : 'text-base'}`}
-          >
-            CABO!
-          </span>
+          <span className="text-base text-white">CABO!</span>
           {canCallCabo() && (
             <span className="absolute -top-1 -right-1 flex h-3 w-3">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>

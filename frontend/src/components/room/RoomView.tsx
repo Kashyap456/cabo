@@ -1,24 +1,25 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { useRoomStore, useIsHost, RoomPhase } from '../../stores/game_state'
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
+import { Pencil } from 'lucide-react'
+import { RoomPhase, useIsHost, useRoomStore } from '../../stores/game_state'
 import { useAuthStore } from '../../stores/auth'
 import { useStartGame } from '../../api/rooms'
-import { useGamePlayStore, GamePhase } from '@/stores/game_play_state'
-import { useGameWebSocket } from '@/api/game_ws'
-import { useSpecialActionHandler } from '@/hooks/useSpecialActionHandler'
-import { useCardVisibility } from '@/hooks/useCardVisibility'
-import { useIsMobile } from '@/hooks/useIsMobile'
 import GameTable from '../game/GameTable'
-import PlayerGridSpot from '../game/PlayerGridSpot'
 import Deck from '../game/Deck'
 import WoodButton from '../ui/WoodButton'
-import ActionPanel from './ActionPanel'
 import GameStatus from '../game/GameStatus'
-import { calculatePlayerPositions } from '@/utils/tablePositions'
-import { motion, AnimatePresence, LayoutGroup } from 'framer-motion'
-import { cn } from '@/lib/utils'
-import { Pencil } from 'lucide-react'
 import NicknameModal from '../home/NicknameModal'
+import ActionPanel from './ActionPanel'
+import ActionResolutionStage from './ActionResolutionStage'
+import HandTray from './HandTray'
+import PlayerPosition from './PlayerPosition'
+import { calculatePlayerPositions } from '@/utils/tablePositions'
+import { useIsMobile } from '@/hooks/useIsMobile'
+import { useCardVisibility } from '@/hooks/useCardVisibility'
+import { useSpecialActionHandler } from '@/hooks/useSpecialActionHandler'
+import { useGameWebSocket } from '@/api/game_ws'
+import { GamePhase, useGamePlayStore } from '@/stores/game_play_state'
 
 export default function RoomView() {
   // Room state
@@ -28,6 +29,7 @@ export default function RoomView() {
   const startGameMutation = useStartGame()
   const navigate = useNavigate()
   const [nicknameModalOpen, setNicknameModalOpen] = useState(false)
+  const [focusedPlayerId, setFocusedPlayerId] = useState<string | null>(null)
 
   // Game state (only used when in game)
   const gamePlayState = useGamePlayStore()
@@ -50,8 +52,9 @@ export default function RoomView() {
     const updateDimensions = () => {
       const vw = window.innerWidth
       const vh = window.innerHeight
-      const width = Math.min(vw * 0.85, 1200)
-      const height = Math.min(vh * 0.75, 700)
+      const mobileLayout = vw < 1024 || vh < 500
+      const width = mobileLayout ? vw - 16 : Math.min(vw * 0.85, 1200)
+      const height = mobileLayout ? vh - 104 : Math.min(vh * 0.75, 700)
       setTableDimensions({ width, height })
     }
 
@@ -127,13 +130,31 @@ export default function RoomView() {
     currentPlayer.id === gamePlayState.currentPlayerId
   const gamePhase = isInGame ? gamePlayState.phase : null
 
-  // Determine if we should show swap animation
-  // Only show when we have exactly 2 cards selected during a swap action
-  const shouldShowSwap =
-    isInGame &&
-    (gamePlayState.specialAction?.type === 'SWAP_CARDS' ||
-      gamePlayState.specialAction?.type === 'KING_SWAP') &&
-    gamePlayState.selectedCards.length === 2
+  useEffect(() => {
+    if (!sessionId || !isInGame) return
+
+    if (
+      gamePhase === GamePhase.CARD_DRAWN ||
+      (gamePlayState.specialAction?.playerId === sessionId &&
+        gamePlayState.specialAction.type === 'VIEW_OWN') ||
+      (gamePhase === GamePhase.STACK_GIVE_CARD &&
+        gamePlayState.stackGiveTarget?.fromPlayer === sessionId)
+    ) {
+      setFocusedPlayerId(sessionId)
+    }
+  }, [
+    gamePhase,
+    gamePlayState.specialAction,
+    gamePlayState.stackGiveTarget,
+    isInGame,
+    sessionId,
+  ])
+
+  useEffect(() => {
+    if (gamePlayState.actionResolution) {
+      setFocusedPlayerId(null)
+    }
+  }, [gamePlayState.actionResolution])
 
   // Handle deck click
   const handleDeckClick = () => {
@@ -232,9 +253,81 @@ export default function RoomView() {
     }
   }
 
+  const getDisplayCards = (player: (typeof displayPlayers)[number]) => {
+    const cards = isInGame && 'cards' in player ? player.cards : []
+
+    return cards.map((card: any, cardIndex: number) => {
+      const visible = isEndGame || isCardVisible(player.id, cardIndex, card)
+      const canReplace =
+        gamePhase === GamePhase.CARD_DRAWN &&
+        player.id === sessionId &&
+        Boolean(gamePlayState.drawnCard) &&
+        Boolean(isMyTurn)
+
+      return {
+        id: card.id,
+        value: visible ? card.rank : undefined,
+        suit: visible ? card.suit : undefined,
+        isFaceDown: !visible,
+        isSelected: gamePlayState.selectedCards.some(
+          (selection) =>
+            selection.playerId === player.id &&
+            selection.cardIndex === cardIndex,
+        ),
+        isBeingViewed:
+          gamePlayState.viewingIndicator?.playerId === player.id &&
+          gamePlayState.viewingIndicator.cardIndex === cardIndex,
+        isSelectable:
+          isInGame &&
+          !isEndGame &&
+          (canReplace ||
+            gamePlayState.isCardSelectable(
+              player.id,
+              cardIndex,
+              sessionId ?? undefined,
+            )),
+      }
+    })
+  }
+
+  const unifiedPlayers = displayPlayers.map((player) => {
+    const roomPlayer = players.find((candidate) => candidate.id === player.id)
+    return {
+      id: player.id,
+      nickname: player.nickname || roomPlayer?.nickname || 'Unknown',
+      isCurrentPlayer: player.id === sessionId,
+      isHost: roomPlayer?.isHost || false,
+      isTurn: isInGame && player.id === gamePlayState.currentPlayerId,
+      cards: getDisplayCards(player),
+    }
+  })
+  const focusedPlayer = unifiedPlayers.find(
+    (player) => player.id === focusedPlayerId,
+  )
+
+  const handActionPrompt = (() => {
+    if (gamePhase === GamePhase.CARD_DRAWN) return 'Choose a card to replace'
+    if (gamePhase === GamePhase.STACK_CALLED) return 'Choose a card to stack'
+    if (gamePhase === GamePhase.STACK_GIVE_CARD) return 'Choose a card to give'
+    switch (gamePlayState.specialAction?.type) {
+      case 'VIEW_OWN':
+        return 'Choose one of your cards'
+      case 'VIEW_OPPONENT':
+        return 'Choose a card to view'
+      case 'SWAP_CARDS':
+      case 'KING_SWAP':
+        return 'Choose a card to swap'
+      case 'KING_VIEW':
+        return 'Choose a card to view'
+      default:
+        return undefined
+    }
+  })()
+
   // Use the same layout for both mobile and desktop
   return (
     <GameTable
+      isMobile={isMobile}
       showPositionGuides={false}
       data-table-container
       data-testid="room-view"
@@ -302,147 +395,53 @@ export default function RoomView() {
                   <p className="text-yellow-100 font-bold text-sm">
                     {players.length} / 8 Players
                   </p>
-                  {isInGame && gamePhase && (
-                    <p className="text-yellow-200 text-xs mt-1">
-                      Phase: {gamePhase}
-                    </p>
-                  )}
                 </div>
               </div>
             </div>
           </div>
         )}
 
-        {/* Players positioned around the table */}
         <div className="absolute inset-0">
-          {displayPlayers.map((player, index) => {
-            const roomPlayer = players.find((p) => p.id === player.id)
-            const cards = isInGame && 'cards' in player ? player.cards : []
+          {unifiedPlayers.map((player, index) => {
             const playerRanking = playerRankings.find(
-              (r) => r.player_id === player.id,
+              (ranking) => ranking.player_id === player.id,
             )
 
             return (
-              <PlayerGridSpot
+              <PlayerPosition
                 key={player.id}
                 playerId={player.id}
-                nickname={player.nickname || roomPlayer?.nickname || 'Unknown'}
-                isHost={roomPlayer?.isHost || false}
-                isCurrentPlayer={player.id === sessionId}
-                isTurn={isInGame && player.id === gamePlayState.currentPlayerId}
+                nickname={player.nickname}
+                cardCount={player.cards.length}
+                isHost={player.isHost}
+                isCurrentPlayer={player.isCurrentPlayer}
+                isTurn={player.isTurn}
+                isFocused={focusedPlayerId === player.id}
+                isDisabled={Boolean(gamePlayState.actionResolution)}
                 score={playerRanking?.score}
                 rank={playerRanking?.rank}
                 isEndGame={isEndGame}
                 position={positions[index]}
                 tableDimensions={tableDimensions}
-                isMobile={isMobile}
-                showActionPanel={
-                  isMobile &&
-                  !isLandscape &&
-                  player.id === sessionId &&
-                  isInGame &&
-                  !isEndGame
-                }
-                cards={cards.map((card: any, cardIndex: number) => ({
-                  id: card.id, // Pass through the card ID for animations
-                  value:
-                    isEndGame || isCardVisible(player.id, cardIndex, card)
-                      ? card.rank
-                      : undefined,
-                  suit:
-                    isEndGame || isCardVisible(player.id, cardIndex, card)
-                      ? card.suit
-                      : undefined,
-                  isFaceDown:
-                    !isEndGame && !isCardVisible(player.id, cardIndex, card),
-                  isSelected:
-                    isInGame &&
-                    gamePlayState.selectedCards.some(
-                      (s) =>
-                        s.playerId === player.id && s.cardIndex === cardIndex,
-                    ),
-                  isBeingViewed:
-                    isInGame &&
-                    gamePlayState.viewingIndicator?.playerId === player.id &&
-                    gamePlayState.viewingIndicator?.cardIndex === cardIndex,
-                  isSelectable: (() => {
-                    if (!isInGame || isEndGame) return false
-
-                    // During turn transitions or stack transitions, no cards are selectable
-                    if (gamePhase === GamePhase.TURN_TRANSITION) return false
-
-                    // During CARD_DRAWN phase, only current player's own cards are selectable
-                    if (gamePhase === GamePhase.CARD_DRAWN) {
-                      return (
-                        player.id === sessionId &&
-                        gamePlayState.drawnCard &&
-                        isMyTurn
-                      )
-                    }
-
-                    // For special actions (VIEW_OWN, VIEW_OPPONENT, etc.)
-                    if (
-                      gamePlayState.specialAction &&
-                      (gamePhase === GamePhase.WAITING_FOR_SPECIAL_ACTION ||
-                        gamePhase === GamePhase.KING_VIEW_PHASE ||
-                        gamePhase === GamePhase.KING_SWAP_PHASE)
-                    ) {
-                      // Only the player with the special action can select
-                      if (gamePlayState.specialAction.playerId !== sessionId) {
-                        return false
-                      }
-
-                      const actionType = gamePlayState.specialAction.type
-
-                      // VIEW_OWN: only own cards selectable
-                      if (actionType === 'VIEW_OWN') {
-                        return player.id === sessionId
-                      }
-
-                      // VIEW_OPPONENT: only opponent cards selectable
-                      if (actionType === 'VIEW_OPPONENT') {
-                        return player.id !== sessionId
-                      }
-
-                      // SWAP_CARDS, KING_VIEW, KING_SWAP: any card selectable
-                      if (
-                        actionType === 'SWAP_CARDS' ||
-                        actionType === 'KING_VIEW' ||
-                        actionType === 'KING_SWAP'
-                      ) {
-                        return true
-                      }
-                    }
-
-                    // Stack phase: stack caller can select any card
-                    if (
-                      gamePhase === GamePhase.STACK_CALLED &&
-                      gamePlayState.stackCaller?.playerId === sessionId
-                    ) {
-                      return true
-                    }
-
-                    // Stack give card phase: giver can select own cards to give
-                    if (
-                      gamePhase === GamePhase.STACK_GIVE_CARD &&
-                      gamePlayState.stackGiveTarget?.fromPlayer === sessionId &&
-                      player.id === sessionId
-                    ) {
-                      return true
-                    }
-
-                    return false
-                  })(),
-                }))}
-                onCardClick={
-                  isInGame
-                    ? (cardIndex) => handleHandCardClick(player.id, cardIndex)
-                    : undefined
-                }
+                onClick={() => setFocusedPlayerId(player.id)}
               />
             )
           })}
         </div>
+
+        {isInGame && focusedPlayer && !gamePlayState.actionResolution && (
+            <HandTray
+              player={focusedPlayer}
+              onClose={() => setFocusedPlayerId(null)}
+              onCardClick={handleHandCardClick}
+              actionPrompt={handActionPrompt}
+            />
+          )}
+
+        <ActionResolutionStage
+          resolution={gamePlayState.actionResolution}
+          players={unifiedPlayers}
+        />
 
         {/* Center content - changes based on phase */}
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10">
@@ -575,15 +574,18 @@ export default function RoomView() {
           </AnimatePresence>
         </div>
 
-        {/* Action Panel - bottom right corner on desktop and mobile landscape */}
-        {(!isMobile || (isMobile && isLandscape)) &&
-          isInGame &&
-          !isEndGame &&
-          currentPlayer && (
-            <div className="fixed bottom-4 right-4 z-10">
-              <ActionPanel isMobile={isMobile} />
-            </div>
-          )}
+        {isInGame && !isEndGame && currentPlayer && (
+          <div
+            data-testid={isMobile ? 'mobile-action-dock' : undefined}
+            className={
+              isMobile
+                ? 'fixed inset-x-0 bottom-0 z-[60] bg-amber-950/95 p-2 pb-[calc(8px+env(safe-area-inset-bottom))] shadow-2xl'
+                : 'fixed bottom-4 right-4 z-10'
+            }
+          >
+            <ActionPanel isMobile={isMobile} />
+          </div>
+        )}
       </LayoutGroup>
     </GameTable>
   )

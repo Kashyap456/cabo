@@ -6,15 +6,15 @@ export function useIsMobile(breakpoint: number = 1024) {
 
   useEffect(() => {
     const checkDevice = () => {
-      // Check if it's a touch device or small screen
-      const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0
-      const isSmallScreen = window.innerWidth < breakpoint || window.innerHeight < 500
-      
+      const isSmallScreen =
+        window.innerWidth < breakpoint || window.innerHeight < 500
+
       // Also check for mobile user agent as fallback
-      const mobileRegex = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i
+      const mobileRegex =
+        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i
       const isMobileUserAgent = mobileRegex.test(navigator.userAgent)
-      
-      setIsMobile((isTouchDevice && isSmallScreen) || isMobileUserAgent)
+
+      setIsMobile(isSmallScreen || isMobileUserAgent)
       setIsLandscape(window.innerWidth > window.innerHeight)
     }
 
