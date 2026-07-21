@@ -350,6 +350,7 @@ class RoomManager:
             select(UserSession)
             .join(UserToRoom)
             .where(UserToRoom.room_id == room_id)
+            .order_by(UserToRoom.joined_at, UserToRoom.user_id)
         )
         return result.scalars().all()
 

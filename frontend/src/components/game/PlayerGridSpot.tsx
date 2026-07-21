@@ -62,13 +62,13 @@ const PlayerGridSpot = ({
   const { width: tableWidth, height: tableHeight } = tableDimensions
   const centerX = tableWidth / 2
   const centerY = tableHeight / 2
-  
+
   // For mobile action buttons
   const gamePlayState = useGamePlayStore()
   const { sendMessage } = useGameWebSocket()
   const { sessionId } = useAuthStore()
   const gamePhase = gamePlayState.phase
-  
+
   // Action button helpers
   const canCallStack = () => {
     return (
@@ -83,14 +83,18 @@ const PlayerGridSpot = ({
 
   const canSkip = () => {
     if (gamePlayState.specialAction && isTurn) {
-      if ((gamePlayState.specialAction.type === 'SWAP_CARDS' &&
-           gamePhase === GamePhase.WAITING_FOR_SPECIAL_ACTION) ||
-          gamePhase === GamePhase.KING_SWAP_PHASE) {
+      if (
+        (gamePlayState.specialAction.type === 'SWAP_CARDS' &&
+          gamePhase === GamePhase.WAITING_FOR_SPECIAL_ACTION) ||
+        gamePhase === GamePhase.KING_SWAP_PHASE
+      ) {
         return true
       }
     }
-    if (gamePhase === GamePhase.STACK_GIVE_CARD && 
-        gamePlayState.stackGiveTarget?.fromPlayer === sessionId) {
+    if (
+      gamePhase === GamePhase.STACK_GIVE_CARD &&
+      gamePlayState.stackGiveTarget?.fromPlayer === sessionId
+    ) {
       return true
     }
     return false
@@ -144,18 +148,22 @@ const PlayerGridSpot = ({
         }}
       >
         <div
+          data-testid="player"
+          data-player-id={playerId}
+          data-nickname={nickname}
+          data-score={score}
           className={cn(
             'px-3 py-1.5 rounded-lg shadow-lg transition-all',
             // Medal colors for top 3 in endgame
             isEndGame && rank === 1
               ? 'bg-gradient-to-br from-yellow-300 via-yellow-400 to-yellow-500 text-yellow-900 ring-2 ring-yellow-600'
               : isEndGame && rank === 2
-              ? 'bg-gradient-to-br from-gray-300 via-gray-400 to-gray-500 text-gray-900 ring-2 ring-gray-600'
-              : isEndGame && rank === 3
-              ? 'bg-gradient-to-br from-orange-600 via-orange-700 to-orange-800 text-orange-100 ring-2 ring-orange-900'
-              : isCurrentPlayer
-              ? 'bg-yellow-600 text-amber-900'
-              : 'bg-amber-800 text-yellow-100',
+                ? 'bg-gradient-to-br from-gray-300 via-gray-400 to-gray-500 text-gray-900 ring-2 ring-gray-600'
+                : isEndGame && rank === 3
+                  ? 'bg-gradient-to-br from-orange-600 via-orange-700 to-orange-800 text-orange-100 ring-2 ring-orange-900'
+                  : isCurrentPlayer
+                    ? 'bg-yellow-600 text-amber-900'
+                    : 'bg-amber-800 text-yellow-100',
             isTurn && !isEndGame && 'ring-4 ring-yellow-400 animate-pulse',
           )}
         >
@@ -163,13 +171,15 @@ const PlayerGridSpot = ({
             <div className="flex items-center gap-1">
               {/* Ranking badge during endgame */}
               {isEndGame && rank && (
-                <span className={cn(
-                  "text-xs font-black px-1.5 py-0.5 rounded",
-                  rank === 1 && "bg-yellow-600 text-yellow-100",
-                  rank === 2 && "bg-gray-600 text-gray-100",
-                  rank === 3 && "bg-orange-900 text-orange-100",
-                  rank > 3 && "bg-gray-700 text-gray-200"
-                )}>
+                <span
+                  className={cn(
+                    'text-xs font-black px-1.5 py-0.5 rounded',
+                    rank === 1 && 'bg-yellow-600 text-yellow-100',
+                    rank === 2 && 'bg-gray-600 text-gray-100',
+                    rank === 3 && 'bg-orange-900 text-orange-100',
+                    rank > 3 && 'bg-gray-700 text-gray-200',
+                  )}
+                >
                   {rank === 1 && '1st'}
                   {rank === 2 && '2nd'}
                   {rank === 3 && '3rd'}
@@ -202,10 +212,10 @@ const PlayerGridSpot = ({
                   onClick={() => sendMessage({ type: 'call_stack' })}
                   disabled={!canCallStack()}
                   className={cn(
-                    "px-2 py-0.5 rounded text-[9px] font-bold transition-all",
-                    canCallStack() 
-                      ? "bg-orange-600 text-white active:scale-95" 
-                      : "bg-gray-600/50 text-gray-400"
+                    'px-2 py-0.5 rounded text-[9px] font-bold transition-all',
+                    canCallStack()
+                      ? 'bg-orange-600 text-white active:scale-95'
+                      : 'bg-gray-600/50 text-gray-400',
                   )}
                 >
                   STK
@@ -216,16 +226,18 @@ const PlayerGridSpot = ({
                       sendMessage({ type: 'skip_give_stack_card' })
                     } else if (gamePhase === GamePhase.KING_SWAP_PHASE) {
                       sendMessage({ type: 'king_skip_swap' })
-                    } else if (gamePlayState.specialAction?.type === 'SWAP_CARDS') {
+                    } else if (
+                      gamePlayState.specialAction?.type === 'SWAP_CARDS'
+                    ) {
                       sendMessage({ type: 'skip_swap' })
                     }
                   }}
                   disabled={!canSkip()}
                   className={cn(
-                    "px-2 py-0.5 rounded text-[9px] font-bold transition-all",
-                    canSkip() 
-                      ? "bg-yellow-600 text-white active:scale-95" 
-                      : "bg-gray-600/50 text-gray-400"
+                    'px-2 py-0.5 rounded text-[9px] font-bold transition-all',
+                    canSkip()
+                      ? 'bg-yellow-600 text-white active:scale-95'
+                      : 'bg-gray-600/50 text-gray-400',
                   )}
                 >
                   SKP
@@ -234,10 +246,10 @@ const PlayerGridSpot = ({
                   onClick={() => sendMessage({ type: 'call_cabo' })}
                   disabled={!canCallCabo()}
                   className={cn(
-                    "px-2 py-0.5 rounded text-[9px] font-bold transition-all",
-                    canCallCabo() 
-                      ? "bg-red-600 text-white animate-pulse active:scale-95" 
-                      : "bg-gray-600/50 text-gray-400"
+                    'px-2 py-0.5 rounded text-[9px] font-bold transition-all',
+                    canCallCabo()
+                      ? 'bg-red-600 text-white animate-pulse active:scale-95'
+                      : 'bg-gray-600/50 text-gray-400',
                   )}
                 >
                   CABO
@@ -280,6 +292,13 @@ const PlayerGridSpot = ({
             return (
               <AnimatePresence key={card.id}>
                 <motion.div
+                  data-testid="player-card"
+                  data-player-id={playerId}
+                  data-card-index={index}
+                  data-face-down={card.isFaceDown}
+                  data-selectable={Boolean(card.isSelectable)}
+                  data-rank={!card.isFaceDown ? card.value : undefined}
+                  data-suit={!card.isFaceDown ? card.suit : undefined}
                   className={cn(
                     'relative transition-all duration-200',
                     card.isSelected && 'scale-110 z-20',
@@ -288,7 +307,9 @@ const PlayerGridSpot = ({
                       'hover:scale-105 cursor-pointer',
                     !card.isSelectable && 'cursor-default',
                   )}
-                  whileHover={card.isSelectable && !card.isSelected ? { scale: 1.05 } : {}}
+                  whileHover={
+                    card.isSelectable && !card.isSelected ? { scale: 1.05 } : {}
+                  }
                   whileTap={card.isSelectable ? { scale: 0.95 } : {}}
                 >
                   {/* Selection ring */}

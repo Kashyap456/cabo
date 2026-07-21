@@ -1,7 +1,8 @@
 import logging
+from dataclasses import asdict
 from typing import Dict, Any, Optional, List, Tuple
 from services.redis_manager import redis_manager
-from services.game_manager import CaboGame, Card, Rank, Suit, Player, GameState, GamePhase, GameEvent
+from services.game_manager import CaboGame, Card, Rank, Suit, Player, GameState, GamePhase, GameEvent, GameTimings
 from collections import defaultdict
 import json
 
@@ -84,7 +85,16 @@ class RedisGameStore:
                         "turn_number": getattr(game.state, 'turn_number', 1),
                         "final_round_started": game.state.final_round_started,
                         "winner": game.state.winner or "",
-                        "pending_timeouts": json.dumps(game.pending_timeouts)
+                        "pending_timeouts": json.dumps(game.pending_timeouts),
+                        "starting_player_index": (
+                            game.starting_player_index
+                            if game.starting_player_index is not None
+                            else ""
+                        ),
+                        "timings": json.dumps(asdict(game.timings)),
+                        "player_order": json.dumps([
+                            player.player_id for player in game.players
+                        ]),
                     }
                     await pipe.hset(f"game:{room_id}:meta", mapping={
                         k: str(v) for k, v in meta.items()
@@ -173,12 +183,36 @@ class RedisGameStore:
             players_data = await self.redis.get_all_players(room_id)
             if not players_data:
                 return None
+
+            player_order = json.loads(meta.get("player_order", "[]"))
+            if player_order:
+                players_by_id = {
+                    player["player_id"]: player for player in players_data
+                }
+                players_data = [
+                    players_by_id[player_id]
+                    for player_id in player_order
+                    if player_id in players_by_id
+                ]
+                players_data.extend(
+                    player for player_id, player in players_by_id.items()
+                    if player_id not in player_order
+                )
             
             # Create game with players
             player_ids = [p['player_id'] for p in players_data]
             player_names = [p['name'] for p in players_data]
             
-            game = CaboGame(player_ids, player_names)
+            timings_data = json.loads(meta.get("timings", "{}"))
+            starting_player = meta.get("starting_player_index")
+            game = CaboGame(
+                player_ids,
+                player_names,
+                starting_player_index=(
+                    int(starting_player) if starting_player not in (None, "") else None
+                ),
+                timings=GameTimings(**timings_data) if timings_data else None,
+            )
             
             # Restore game ID
             game.game_id = meta.get('game_id', game.game_id)

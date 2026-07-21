@@ -42,7 +42,7 @@ export default function RoomView() {
 
   // Special action handler for game
   useSpecialActionHandler()
-  
+
   // Check if we're on mobile and orientation
   const { isMobile, isLandscape } = useIsMobile()
 
@@ -61,20 +61,23 @@ export default function RoomView() {
   }, [])
 
   // Game logic helpers
-  const isInGame = roomPhase === RoomPhase.IN_GAME || roomPhase === RoomPhase.ENDED
-  const isEndGame = roomPhase === RoomPhase.ENDED || (isInGame && gamePlayState.phase === GamePhase.ENDED)
+  const isInGame =
+    roomPhase === RoomPhase.IN_GAME || roomPhase === RoomPhase.ENDED
+  const isEndGame =
+    roomPhase === RoomPhase.ENDED ||
+    (isInGame && gamePlayState.phase === GamePhase.ENDED)
   const endGameData = gamePlayState.endGameData
 
   // Client-side countdown timer
   const [clientCountdown, setClientCountdown] = useState<number | null>(null)
-  
+
   useEffect(() => {
     if (isEndGame && endGameData?.countdownSeconds) {
       // Initialize client countdown
       setClientCountdown(endGameData.countdownSeconds)
-      
+
       const interval = setInterval(() => {
-        setClientCountdown(prev => {
+        setClientCountdown((prev) => {
           if (prev === null || prev <= 0) {
             clearInterval(interval)
             return 0
@@ -82,11 +85,11 @@ export default function RoomView() {
           return prev - 1
         })
       }, 1000)
-      
+
       return () => clearInterval(interval)
     }
   }, [isEndGame, endGameData?.countdownSeconds])
-  
+
   // Update client countdown when we get updates from server
   useEffect(() => {
     if (endGameData?.countdownSeconds !== undefined) {
@@ -96,13 +99,15 @@ export default function RoomView() {
 
   // Get the actual player list we'll be rendering
   const displayPlayers = isInGame ? gamePlayState.players : players
-  
+
   // Calculate rankings from endgame scores
   const playerRankings = endGameData?.finalScores
-    ? [...endGameData.finalScores].sort((a, b) => a.score - b.score).map((score, index) => ({
-        ...score,
-        rank: index + 1
-      }))
+    ? [...endGameData.finalScores]
+        .sort((a, b) => a.score - b.score)
+        .map((score, index) => ({
+          ...score,
+          rank: index + 1,
+        }))
     : []
 
   // Calculate player positions based on the actual players we're showing
@@ -210,12 +215,12 @@ export default function RoomView() {
         gamePlayState.clearSelectedCards()
         return
       }
-      
+
       // Handle giving card after successful opponent stack
       if (
         gamePhase === GamePhase.STACK_GIVE_CARD &&
         gamePlayState.stackGiveTarget?.fromPlayer === sessionId &&
-        playerId === sessionId  // Can only select own cards to give
+        playerId === sessionId // Can only select own cards to give
       ) {
         sendMessage({
           type: 'give_stack_card',
@@ -229,7 +234,14 @@ export default function RoomView() {
 
   // Use the same layout for both mobile and desktop
   return (
-    <GameTable showPositionGuides={false} data-table-container>
+    <GameTable
+      showPositionGuides={false}
+      data-table-container
+      data-testid="room-view"
+      data-room-phase={roomPhase}
+      data-game-phase={gamePhase ?? ''}
+      data-current-player-id={gamePlayState.currentPlayerId}
+    >
       <NicknameModal
         open={nicknameModalOpen}
         onOpenChange={setNicknameModalOpen}
@@ -246,7 +258,9 @@ export default function RoomView() {
           <div className="fixed top-4 left-4 bg-amber-100 border-4 border-amber-900 rounded-lg p-3 shadow-lg z-50">
             <div className="flex items-center gap-2">
               <span className="text-amber-900 text-sm">Playing as:</span>
-              <span className="text-amber-900 font-bold text-lg">{nickname}</span>
+              <span className="text-amber-900 font-bold text-lg">
+                {nickname}
+              </span>
               <button
                 onClick={() => setNicknameModalOpen(true)}
                 aria-label="Change nickname"
@@ -258,43 +272,45 @@ export default function RoomView() {
             </div>
           </div>
         )}
-        
+
         {/* Game status - show in top left during game (but not endgame) */}
         {/* On mobile portrait, position below deck; on landscape, keep top left */}
-        {isInGame && !isEndGame && <GameStatus isMobile={isMobile} isLandscape={isLandscape} />}
+        {isInGame && !isEndGame && (
+          <GameStatus isMobile={isMobile} isLandscape={isLandscape} />
+        )}
 
         {/* Room info display - hide during gameplay */}
         {!isInGame && (
-        <div className="fixed top-4 right-4 z-20">
-          <div
-            className="border-4 border-yellow-500/80 px-4 py-3 rounded-lg shadow-wood-deep"
-            style={{
-              background:
-                'linear-gradient(180deg, #D2B48C 0%, #C19A6B 50%, #D2B48C 100%)',
-            }}
-          >
-            <div className="flex flex-col gap-2">
-              <div>
-                <p className="text-wood-darker font-bold text-xs uppercase">
-                  Room Code
-                </p>
-                <p className="text-yellow-100 font-black text-xl tracking-wider text-shadow-painted">
-                  {roomCode}
-                </p>
-              </div>
-              <div className="border-t-2 border-wood-medium pt-2">
-                <p className="text-yellow-100 font-bold text-sm">
-                  {players.length} / 8 Players
-                </p>
-                {isInGame && gamePhase && (
-                  <p className="text-yellow-200 text-xs mt-1">
-                    Phase: {gamePhase}
+          <div className="fixed top-4 right-4 z-20">
+            <div
+              className="border-4 border-yellow-500/80 px-4 py-3 rounded-lg shadow-wood-deep"
+              style={{
+                background:
+                  'linear-gradient(180deg, #D2B48C 0%, #C19A6B 50%, #D2B48C 100%)',
+              }}
+            >
+              <div className="flex flex-col gap-2">
+                <div>
+                  <p className="text-wood-darker font-bold text-xs uppercase">
+                    Room Code
                   </p>
-                )}
+                  <p className="text-yellow-100 font-black text-xl tracking-wider text-shadow-painted">
+                    <span data-testid="room-code">{roomCode}</span>
+                  </p>
+                </div>
+                <div className="border-t-2 border-wood-medium pt-2">
+                  <p className="text-yellow-100 font-bold text-sm">
+                    {players.length} / 8 Players
+                  </p>
+                  {isInGame && gamePhase && (
+                    <p className="text-yellow-200 text-xs mt-1">
+                      Phase: {gamePhase}
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
         )}
 
         {/* Players positioned around the table */}
@@ -302,7 +318,9 @@ export default function RoomView() {
           {displayPlayers.map((player, index) => {
             const roomPlayer = players.find((p) => p.id === player.id)
             const cards = isInGame && 'cards' in player ? player.cards : []
-            const playerRanking = playerRankings.find(r => r.player_id === player.id)
+            const playerRanking = playerRankings.find(
+              (r) => r.player_id === player.id,
+            )
 
             return (
               <PlayerGridSpot
@@ -318,16 +336,25 @@ export default function RoomView() {
                 position={positions[index]}
                 tableDimensions={tableDimensions}
                 isMobile={isMobile}
-                showActionPanel={isMobile && !isLandscape && player.id === sessionId && isInGame && !isEndGame}
+                showActionPanel={
+                  isMobile &&
+                  !isLandscape &&
+                  player.id === sessionId &&
+                  isInGame &&
+                  !isEndGame
+                }
                 cards={cards.map((card: any, cardIndex: number) => ({
                   id: card.id, // Pass through the card ID for animations
-                  value: isEndGame || isCardVisible(player.id, cardIndex, card)
-                    ? card.rank
-                    : undefined,
-                  suit: isEndGame || isCardVisible(player.id, cardIndex, card)
-                    ? card.suit
-                    : undefined,
-                  isFaceDown: !isEndGame && !isCardVisible(player.id, cardIndex, card),
+                  value:
+                    isEndGame || isCardVisible(player.id, cardIndex, card)
+                      ? card.rank
+                      : undefined,
+                  suit:
+                    isEndGame || isCardVisible(player.id, cardIndex, card)
+                      ? card.suit
+                      : undefined,
+                  isFaceDown:
+                    !isEndGame && !isCardVisible(player.id, cardIndex, card),
                   isSelected:
                     isInGame &&
                     gamePlayState.selectedCards.some(
@@ -394,7 +421,7 @@ export default function RoomView() {
                     ) {
                       return true
                     }
-                    
+
                     // Stack give card phase: giver can select own cards to give
                     if (
                       gamePhase === GamePhase.STACK_GIVE_CARD &&
@@ -441,6 +468,7 @@ export default function RoomView() {
                   </div>
                 ) : isHost ? (
                   <WoodButton
+                    data-testid="start-game"
                     variant="large"
                     onClick={() => startGameMutation.mutate(roomCode)}
                     disabled={startGameMutation.isPending}
@@ -514,23 +542,26 @@ export default function RoomView() {
                 {/* Winner text */}
                 <div className="text-center">
                   <h3 className="text-2xl font-bold text-yellow-300 text-shadow-lg mb-1">
-                    {endGameData.winnerName} Wins!
+                    <span data-testid="winner-name">
+                      {endGameData.winnerName}
+                    </span>{' '}
+                    Wins!
                   </h3>
                   <p className="text-sm text-yellow-100">
                     Redirecting in {clientCountdown}s...
                   </p>
                 </div>
-                
+
                 {/* Progress bar */}
                 <div className="w-64 h-3 bg-wood-darker/50 rounded-full overflow-hidden">
                   <motion.div
                     className="h-full bg-gradient-to-r from-yellow-400 to-yellow-600"
-                    initial={{ width: "100%" }}
+                    initial={{ width: '100%' }}
                     animate={{ width: `${(clientCountdown / 30) * 100}%` }}
-                    transition={{ duration: 1, ease: "linear" }}
+                    transition={{ duration: 1, ease: 'linear' }}
                   />
                 </div>
-                
+
                 {/* Leave button */}
                 <WoodButton
                   variant="small"
@@ -545,11 +576,14 @@ export default function RoomView() {
         </div>
 
         {/* Action Panel - bottom right corner on desktop and mobile landscape */}
-        {(!isMobile || (isMobile && isLandscape)) && isInGame && !isEndGame && currentPlayer && (
-          <div className="fixed bottom-4 right-4 z-10">
-            <ActionPanel isMobile={isMobile} />
-          </div>
-        )}
+        {(!isMobile || (isMobile && isLandscape)) &&
+          isInGame &&
+          !isEndGame &&
+          currentPlayer && (
+            <div className="fixed bottom-4 right-4 z-10">
+              <ActionPanel isMobile={isMobile} />
+            </div>
+          )}
       </LayoutGroup>
     </GameTable>
   )

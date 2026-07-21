@@ -9,6 +9,7 @@ from services.game_orchestrator import GameOrchestrator
 from services.redis_manager import redis_manager
 from services.cleanup_service import cleanup_service
 import logging
+import os
 import sys
 
 # Configure logging
@@ -73,10 +74,19 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 # Add CORS middleware
+development_origins = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+if os.getenv("APP_ENV") == "e2e":
+    development_origins.extend([
+        "http://localhost:3100",
+        "http://127.0.0.1:3100",
+    ])
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000",
-                   "http://127.0.0.1:3000",],  # Frontend development server
+    allow_origins=development_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     allow_headers=["*"],

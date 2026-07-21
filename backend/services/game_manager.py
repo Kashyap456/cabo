@@ -389,13 +389,34 @@ class GameState:
         default_factory=lambda: defaultdict(list))
 
 
+@dataclass(frozen=True)
+class GameTimings:
+    setup: float = 10.0
+    turn_transition: float = 5.0
+    stack_transition: float = 5.0
+    stack_action: float = 30.0
+    stack_give: float = 30.0
+    special_action: float = 30.0
+
+
 class CaboGame:
-    def __init__(self, player_ids: List[str], player_names: List[str]):
+    def __init__(
+        self,
+        player_ids: List[str],
+        player_names: List[str],
+        deck_cards: Optional[List[Card]] = None,
+        starting_player_index: Optional[int] = None,
+        timings: Optional[GameTimings] = None,
+    ):
         self.game_id = str(uuid.uuid4())
         self.deck = Deck()
+        if deck_cards is not None:
+            self.deck.cards = deck_cards.copy()
         self.discard_pile: List[Card] = []
         self.players: List[Player] = []
         self.state = GameState(GamePhase.SETUP, 0)
+        self.starting_player_index = starting_player_index
+        self.timings = timings or GameTimings()
         self.message_queue: Queue[GameMessage] = Queue()
         self.needs_checkpoint = False  # Flag for when checkpoint is needed
         # timeout_id -> expiry_time
@@ -417,7 +438,7 @@ class CaboGame:
 
         # Schedule setup timeout (game stays in SETUP phase)
         self.state.setup_timer_id = self._schedule_timeout(
-            SetupTimeoutMessage(), 10.0)  # 10 seconds for setup
+            SetupTimeoutMessage(), self.timings.setup)
 
         # Note: game_started event should be published by the orchestrator after creation
 
@@ -620,7 +641,7 @@ class CaboGame:
         if card.is_special:
             self.state.special_action_player = message.player_id
             self.state.special_action_timer_id = self._schedule_timeout(
-                SpecialActionTimeoutMessage(), 30.0)
+                SpecialActionTimeoutMessage(), self.timings.special_action)
 
             if card.rank == Rank.KING:
                 # King effect: two-stage process
@@ -642,7 +663,7 @@ class CaboGame:
             # Start turn transition timer instead of immediate next turn
             self.state.phase = GamePhase.TURN_TRANSITION
             self.state.turn_transition_timer_id = self._schedule_timeout(
-                TurnTransitionTimeoutMessage(), 5.0)
+                TurnTransitionTimeoutMessage(), self.timings.turn_transition)
 
             events.append(GameEvent("game_phase_changed", {
                 "phase": "turn_transition",
@@ -695,7 +716,7 @@ class CaboGame:
         if old_card.is_special:
             self.state.special_action_player = message.player_id
             self.state.special_action_timer_id = self._schedule_timeout(
-                SpecialActionTimeoutMessage(), 30.0)
+                SpecialActionTimeoutMessage(), self.timings.special_action)
 
             if old_card.rank == Rank.KING:
                 # King effect: two-stage process
@@ -717,7 +738,7 @@ class CaboGame:
             # Start turn transition timer instead of immediate next turn
             self.state.phase = GamePhase.TURN_TRANSITION
             self.state.turn_transition_timer_id = self._schedule_timeout(
-                TurnTransitionTimeoutMessage(), 5.0)
+                TurnTransitionTimeoutMessage(), self.timings.turn_transition)
 
             events.append(GameEvent("game_phase_changed", {
                 "phase": "turn_transition",
@@ -764,7 +785,7 @@ class CaboGame:
         self.state.phase = GamePhase.STACK_CALLED
         self.state.stack_caller = message.player_id
         self.state.stack_timer_id = self._schedule_timeout(
-            StackTimeoutMessage(), 30.0)
+            StackTimeoutMessage(), self.timings.stack_action)
 
         # Cancel turn transition timer if it exists
         if self.state.turn_transition_timer_id:
@@ -813,7 +834,7 @@ class CaboGame:
                 # Enter stack_turn_transition phase to show the successful stack
                 self.state.phase = GamePhase.STACK_TURN_TRANSITION
                 self.state.stack_turn_transition_timer_id = self._schedule_timeout(
-                    StackTurnTransitionTimeoutMessage(), 5.0)
+                    StackTurnTransitionTimeoutMessage(), self.timings.stack_transition)
 
                 return {
                     "success": True,
@@ -861,7 +882,7 @@ class CaboGame:
                 # Enter phase to choose card to give
                 self.state.phase = GamePhase.STACK_GIVE_CARD
                 self.state.stack_give_timer_id = self._schedule_timeout(
-                    StackGiveTimeoutMessage(), 30.0)
+                    StackGiveTimeoutMessage(), self.timings.stack_give)
                 original_player = self.get_player_by_id(message.player_id)
                 return {
                     "success": True,
@@ -889,7 +910,7 @@ class CaboGame:
             # Enter stack_turn_transition phase to show the failed stack
             self.state.phase = GamePhase.STACK_TURN_TRANSITION
             self.state.stack_turn_transition_timer_id = self._schedule_timeout(
-                StackTurnTransitionTimeoutMessage(), 5.0)
+                StackTurnTransitionTimeoutMessage(), self.timings.stack_transition)
 
             original_player = self.get_player_by_id(message.player_id)
 
@@ -943,7 +964,7 @@ class CaboGame:
         # Now enter stack_turn_transition
         self.state.phase = GamePhase.STACK_TURN_TRANSITION
         self.state.stack_turn_transition_timer_id = self._schedule_timeout(
-            StackTurnTransitionTimeoutMessage(), 5.0)
+            StackTurnTransitionTimeoutMessage(), self.timings.stack_transition)
 
         return {
             "success": True,
@@ -983,7 +1004,7 @@ class CaboGame:
         # Now enter stack_turn_transition
         self.state.phase = GamePhase.STACK_TURN_TRANSITION
         self.state.stack_turn_transition_timer_id = self._schedule_timeout(
-            StackTurnTransitionTimeoutMessage(), 5.0)
+            StackTurnTransitionTimeoutMessage(), self.timings.stack_transition)
         
         return {
             "success": True,
@@ -1060,7 +1081,7 @@ class CaboGame:
         self._clear_stack_state()
         self.state.phase = GamePhase.STACK_TURN_TRANSITION
         self.state.stack_turn_transition_timer_id = self._schedule_timeout(
-            StackTurnTransitionTimeoutMessage(), 5.0)
+            StackTurnTransitionTimeoutMessage(), self.timings.stack_transition)
 
         return {
             "success": True,
@@ -1210,7 +1231,7 @@ class CaboGame:
             # Move to stack phase instead of turn transition
             self.state.phase = GamePhase.STACK_CALLED
             self.state.stack_timer_id = self._schedule_timeout(
-                StackTimeoutMessage(), 30.0)
+                StackTimeoutMessage(), self.timings.stack_action)
             return GameEvent("game_phase_changed", {
                 "phase": "stack_called",
                 "current_player": self.get_current_player().player_id
@@ -1219,7 +1240,7 @@ class CaboGame:
             # Normal case: start turn transition timer
             self.state.phase = GamePhase.TURN_TRANSITION
             self.state.turn_transition_timer_id = self._schedule_timeout(
-                TurnTransitionTimeoutMessage(), 5.0)
+                TurnTransitionTimeoutMessage(), self.timings.turn_transition)
             print(
                 f"DEBUG: Scheduled turn transition timeout, drawn_card is: {self.state.drawn_card}")
             return GameEvent("game_phase_changed", {
@@ -1625,8 +1646,11 @@ class CaboGame:
         self.state.played_card = None
 
         # Choose starting player and transition to PLAYING
-        self.state.current_player_index = random.randint(
-            0, len(self.players) - 1)
+        self.state.current_player_index = (
+            self.starting_player_index
+            if self.starting_player_index is not None
+            else random.randint(0, len(self.players) - 1)
+        )
         self.state.phase = GamePhase.DRAW_PHASE
 
         # Trigger checkpoint for major phase change

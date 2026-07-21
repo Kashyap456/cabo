@@ -1,0 +1,49 @@
+name: cabo_e2e
+
+services:
+  backend:
+    build:
+      context: ./backend
+    environment:
+      APP_ENV: e2e
+      CABO_E2E_SCENARIO: four-player-contract-v1
+      DATABASE_URL: postgresql+asyncpg://cabo_e2e:cabo_e2e@postgres:5432/cabo_e2e
+      REDIS_URL: redis://redis:6379/0
+      FORWARDED_ALLOW_IPS: 127.0.0.1,172.16.0.0/12
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:4201:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health-check', timeout=3).read()\""]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: cabo_e2e
+      POSTGRES_USER: cabo_e2e
+      POSTGRES_PASSWORD: cabo_e2e
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cabo_e2e -d cabo_e2e"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --save "" --appendonly no
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15

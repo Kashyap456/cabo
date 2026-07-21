@@ -9,3 +9,5 @@ count.txt
 .tanstack
 .env
 .env.production
+playwright-report
+test-results

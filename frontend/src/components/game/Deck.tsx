@@ -36,7 +36,8 @@ const Deck = ({
   gamePhase,
 }: DeckProps) => {
   const topDiscardCard = discardPile[discardPile.length - 1]
-  const isDeckSelectable = isCurrentPlayerTurn && gamePhase === GamePhase.DRAW_PHASE && !drawnCard
+  const isDeckSelectable =
+    isCurrentPlayerTurn && gamePhase === GamePhase.DRAW_PHASE && !drawnCard
 
   return (
     <div className="flex gap-4 lg:gap-8 items-start justify-center">
@@ -55,6 +56,9 @@ const Deck = ({
         whileTap={isDeckSelectable ? { scale: 0.95 } : {}}
       >
         <div
+          data-testid="draw-deck"
+          data-selectable={isDeckSelectable}
+          data-card-count={deckCount}
           className={`relative ${isDeckSelectable ? 'cursor-pointer' : 'pointer-events-none opacity-70'}`}
           onClick={onDrawFromDeck}
         >
@@ -97,13 +101,18 @@ const Deck = ({
         }
       >
         <div
+          data-testid="discard-pile"
+          data-rank={topDiscardCard?.value}
+          data-suit={topDiscardCard?.suit}
           className={`relative ${(!isCurrentPlayerTurn || discardPile.length === 0) && 'pointer-events-none opacity-70'}`}
           onClick={onDrawFromDiscard}
         >
           {/* Empty discard pile placeholder */}
           {discardPile.length === 0 && (
             <div className="w-8 h-12 lg:w-12 lg:h-18 border-2 border-dashed border-white/30 rounded-lg flex items-center justify-center">
-              <span className="text-white/50 text-[10px] lg:text-xs">Discard</span>
+              <span className="text-white/50 text-[10px] lg:text-xs">
+                Discard
+              </span>
             </div>
           )}
 

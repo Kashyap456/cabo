@@ -1,17 +1,25 @@
-import { ReactNode } from 'react'
+import type { HTMLAttributes, ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-interface GameTableProps {
+interface GameTableProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode
   className?: string
   showPositionGuides?: boolean
 }
 
-const GameTable = ({ children, className, showPositionGuides = false }: GameTableProps) => {
+const GameTable = ({
+  children,
+  className,
+  showPositionGuides = false,
+  ...containerProps
+}: GameTableProps) => {
   return (
-    <div className="fixed inset-0 w-full h-screen overflow-hidden">
+    <div
+      className="fixed inset-0 w-full h-screen overflow-hidden"
+      {...containerProps}
+    >
       {/* Diamond pattern floor background */}
-      <div 
+      <div
         className="absolute inset-0"
         style={{
           background: `
@@ -33,29 +41,35 @@ const GameTable = ({ children, className, showPositionGuides = false }: GameTabl
           backgroundBlendMode: 'multiply',
         }}
       />
-      
+
       {/* Table container */}
       <div className="relative flex items-center justify-center w-full h-full p-8">
-        <div className={cn("relative w-[85vw] h-[75vh] max-w-[1200px] max-h-[700px]", className)}>
+        <div
+          className={cn(
+            'relative w-[85vw] h-[75vh] max-w-[1200px] max-h-[700px]',
+            className,
+          )}
+        >
           {/* Table shadow */}
-          <div 
+          <div
             className="absolute inset-0 bg-black/30 blur-xl"
             style={{
               borderRadius: '50%',
               transform: 'translateY(10px) scaleY(0.9)',
             }}
           />
-          
+
           {/* Table surface with wood border */}
-          <div 
+          <div
             className="absolute inset-0 rounded-full p-3"
             style={{
-              background: 'linear-gradient(180deg, #8B4513 0%, #654321 50%, #8B4513 100%)',
+              background:
+                'linear-gradient(180deg, #8B4513 0%, #654321 50%, #8B4513 100%)',
               boxShadow: '0 0 50px rgba(0, 0, 0, 0.5)',
             }}
           >
             {/* Inner table surface */}
-            <div 
+            <div
               className="relative w-full h-full bg-gradient-to-br from-blue-700 via-blue-600 to-blue-800 rounded-full"
               style={{
                 boxShadow: `
@@ -65,18 +79,18 @@ const GameTable = ({ children, className, showPositionGuides = false }: GameTabl
               }}
             >
               {/* Felt texture */}
-              <div 
+              <div
                 className="absolute inset-0 pointer-events-none opacity-30 rounded-full"
                 style={{
                   background: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' viewBox='0 0 4 4'%3E%3Cpath fill='%23000' fill-opacity='0.1' d='M1 1h1v1H1V1zm2 2h1v1H3V3z'/%3E%3C/svg%3E")`,
                 }}
               />
-              
+
               {/* Position guides (for debugging) */}
               {showPositionGuides && (
                 <div className="absolute inset-0 pointer-events-none">
                   {/* Inner ellipse guide where cards are positioned */}
-                  <div 
+                  <div
                     className="absolute border-2 border-dashed border-yellow-400/50 rounded-full"
                     style={{
                       left: '10%',
@@ -86,21 +100,19 @@ const GameTable = ({ children, className, showPositionGuides = false }: GameTabl
                     }}
                   />
                   {/* Center point */}
-                  <div 
+                  <div
                     className="absolute w-2 h-2 bg-red-500 rounded-full"
                     style={{
                       left: '50%',
                       top: '50%',
-                      transform: 'translate(-50%, -50%)'
+                      transform: 'translate(-50%, -50%)',
                     }}
                   />
                 </div>
               )}
-              
+
               {/* Content */}
-              <div className="relative w-full h-full">
-                {children}
-              </div>
+              <div className="relative w-full h-full">{children}</div>
             </div>
           </div>
         </div>

@@ -2,6 +2,7 @@ from services.checkpoint_manager import CheckpointManager
 from services.stream_manager import StreamManager
 import asyncio
 import logging
+import os
 import time
 from typing import Dict, List, Optional, Any
 from datetime import datetime
@@ -20,6 +21,7 @@ from services.connection_manager import ConnectionManager
 from services.redis_manager import redis_manager
 from services.redis_game_store import redis_game_store
 from services.room_manager import room_manager
+from services.e2e_scenarios import get_e2e_scenario
 from app.models import GameRoom, UserSession
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
@@ -53,8 +55,31 @@ class GameOrchestrator:
         player_ids = [str(p.user_id) for p in players]
         player_names = [p.nickname for p in players]
 
-        # Create game instance
-        game = CaboGame(player_ids, player_names)
+        scenario_name = os.getenv("CABO_E2E_SCENARIO")
+        if scenario_name:
+            if os.getenv("APP_ENV") != "e2e":
+                raise RuntimeError(
+                    "CABO_E2E_SCENARIO is only allowed when APP_ENV=e2e"
+                )
+            scenario = get_e2e_scenario(scenario_name)
+            players_by_name = {player.nickname: player for player in players}
+            if set(players_by_name) != set(scenario.player_names):
+                raise RuntimeError(
+                    f"E2E scenario {scenario_name} requires players: "
+                    f"{', '.join(scenario.player_names)}"
+                )
+            ordered_players = [
+                players_by_name[name] for name in scenario.player_names
+            ]
+            game = CaboGame(
+                [str(player.user_id) for player in ordered_players],
+                [player.nickname for player in ordered_players],
+                deck_cards=scenario.deck_cards,
+                starting_player_index=scenario.starting_player_index,
+                timings=scenario.timings,
+            )
+        else:
+            game = CaboGame(player_ids, player_names)
 
         # Save game to Redis
         await self.game_store.save_game(room_id, game, room.room_code)
@@ -65,7 +90,7 @@ class GameOrchestrator:
             "game_started",
             {
                 "phase": "setup",
-                "setup_time_seconds": 10
+                "setup_time_seconds": game.timings.setup
             }
         )
 

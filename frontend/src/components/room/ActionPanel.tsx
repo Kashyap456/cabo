@@ -127,6 +127,7 @@ export default function ActionPanel({ isMobile = false }: ActionPanelProps) {
       <div className="flex flex-col gap-2">
         {/* Action buttons with wood/casino styling */}
         <button
+          data-testid="action-stack"
           onClick={handleStack}
           disabled={!canCallStack()}
           className={`relative ${isMobile ? 'px-3 py-1 text-[10px]' : 'px-8 py-2 text-sm'} rounded-lg font-black tracking-wider transition-all transform ${
@@ -149,6 +150,7 @@ export default function ActionPanel({ isMobile = false }: ActionPanelProps) {
         </button>
 
         <button
+          data-testid="action-skip"
           onClick={handleSkip}
           disabled={!canSkip()}
           className={`relative ${isMobile ? 'px-3 py-1 text-[10px]' : 'px-8 py-2 text-sm'} rounded-lg font-black tracking-wider transition-all transform ${
@@ -173,6 +175,7 @@ export default function ActionPanel({ isMobile = false }: ActionPanelProps) {
         </button>
 
         <button
+          data-testid="action-cabo"
           onClick={handleCabo}
           disabled={!canCallCabo()}
           className={`relative ${isMobile ? 'px-4 py-1 text-[10px]' : 'px-10 py-2 text-sm'} rounded-lg font-black tracking-wider transition-all transform ${
@@ -191,7 +194,11 @@ export default function ActionPanel({ isMobile = false }: ActionPanelProps) {
             textShadow: '0 2px 4px rgba(0, 0, 0, 0.5)',
           }}
         >
-          <span className={`text-white ${isMobile ? 'text-[11px]' : 'text-base'}`}>CABO!</span>
+          <span
+            className={`text-white ${isMobile ? 'text-[11px]' : 'text-base'}`}
+          >
+            CABO!
+          </span>
           {canCallCabo() && (
             <span className="absolute -top-1 -right-1 flex h-3 w-3">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>

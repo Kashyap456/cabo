@@ -20,9 +20,21 @@ const DrawnCardSlot = ({
   onCardClick,
   gamePhase,
 }: DrawnCardSlotProps) => {
-  const isSelectable = drawnCard && isCurrentPlayer && gamePhase === GamePhase.CARD_DRAWN
+  const isSelectable =
+    drawnCard && isCurrentPlayer && gamePhase === GamePhase.CARD_DRAWN
   return (
-    <div className="relative w-8 h-12 lg:w-12 lg:h-18">
+    <div
+      className="relative w-8 h-12 lg:w-12 lg:h-18"
+      data-testid="drawn-card-slot"
+      data-has-card={Boolean(drawnCard)}
+      data-face-down={drawnCard ? drawnCard.isFaceDown !== false : undefined}
+      data-rank={
+        drawnCard && !drawnCard.isFaceDown ? drawnCard.rank : undefined
+      }
+      data-suit={
+        drawnCard && !drawnCard.isFaceDown ? drawnCard.suit : undefined
+      }
+    >
       {/* Label for drawn card area */}
       {drawnCard && (
         <motion.div
@@ -35,7 +47,11 @@ const DrawnCardSlot = ({
       )}
 
       {/* Card slot */}
-      <div className="relative w-8 h-12 lg:w-12 lg:h-18">
+      <div
+        className="relative w-8 h-12 lg:w-12 lg:h-18"
+        data-testid={drawnCard ? 'drawn-card' : 'drawn-card-empty'}
+        onClick={isSelectable ? onCardClick : undefined}
+      >
         <AnimatePresence>
           {drawnCard ? (
             <AnimatedCard
@@ -46,13 +62,14 @@ const DrawnCardSlot = ({
               isFaceDown={drawnCard.isFaceDown !== false}
               isFlipped={false} // Never use the flip that mirrors
               className="w-8 h-12 lg:w-12 lg:h-18 absolute inset-0"
-              onClick={onCardClick}
               isSelectable={isSelectable}
             />
           ) : (
             // Empty slot placeholder
             <div className="w-8 h-12 lg:w-12 lg:h-18 border-2 border-dashed border-white/20 rounded-lg flex items-center justify-center text-center">
-              <span className="text-white/30 text-[10px] lg:text-xs">Draw Slot</span>
+              <span className="text-white/30 text-[10px] lg:text-xs">
+                Draw Slot
+              </span>
             </div>
           )}
         </AnimatePresence>
