@@ -127,7 +127,12 @@ fi
 "${privileged[@]}" ln -sfn "$release_dir" "$current_path"
 printf '%s\n' "$commit_sha" | "${privileged[@]}" tee "${web_root}/deployed-commit" >/dev/null
 
-curl --fail --silent --show-error "${public_url}/health-check" >/dev/null
+public_health="$(curl --fail --silent --show-error "${public_url}/health-check")"
+if [[ "$public_health" != *'"database":"healthy"'* ||
+      "$public_health" != *'"redis":"healthy"'* ]]; then
+  echo "Public health check returned an unexpected payload: ${public_health}" >&2
+  exit 1
+fi
 curl --fail --silent --show-error "${public_url}/" >/dev/null
 
 docker compose -f "$compose_file" ps

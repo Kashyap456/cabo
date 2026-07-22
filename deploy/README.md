@@ -71,6 +71,17 @@ sudo rsync -a --delete dist/ /var/www/cabo-dev/current/
 This manual workflow is retained for troubleshooting. Normal development
 deployments should go through GitHub Actions.
 
+The host Nginx virtual hosts are tracked under `deploy/nginx/`. Install a
+production proxy change from the production checkout, validate it, and only
+then reload Nginx:
+
+```bash
+sudo install -m 644 deploy/nginx/cabo.kashyap.ch \
+  /etc/nginx/sites-available/cabo.kashyap.ch
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
 Check status:
 
 ```bash
