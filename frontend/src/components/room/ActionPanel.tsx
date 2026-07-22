@@ -220,6 +220,8 @@ function getPhaseDisplay(phase: GamePhase): string {
       return 'Draw Phase'
     case GamePhase.CARD_DRAWN:
       return 'Play Card'
+    case GamePhase.ACTION_RESOLUTION:
+      return 'Resolving Action'
     case GamePhase.WAITING_FOR_SPECIAL_ACTION:
       return 'Special Action'
     case GamePhase.KING_VIEW_PHASE:

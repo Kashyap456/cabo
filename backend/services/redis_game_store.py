@@ -61,7 +61,7 @@ class RedisGameStore:
                 game.state.drawn_card = None
                 
         # Clear special action state if not in an action phase
-        if phase not in [GamePhase.WAITING_FOR_SPECIAL_ACTION, GamePhase.KING_VIEW_PHASE, GamePhase.KING_SWAP_PHASE]:
+        if phase not in [GamePhase.ACTION_RESOLUTION, GamePhase.WAITING_FOR_SPECIAL_ACTION, GamePhase.KING_VIEW_PHASE, GamePhase.KING_SWAP_PHASE]:
             if game.state.special_action_player:
                 logger.warning(
                     f"Healing game state: Clearing special_action_player in {phase.value} for game {game.game_id}"
@@ -139,6 +139,9 @@ class RedisGameStore:
                         "king_viewed_player": game.state.king_viewed_player or "",
                         "king_viewed_index": str(game.state.king_viewed_index) if game.state.king_viewed_index is not None else "",
                         "turn_transition_timer_id": game.state.turn_transition_timer_id or "",
+                        "action_resolution": json.dumps(game.state.action_resolution),
+                        "action_resolution_timer_id": game.state.action_resolution_timer_id or "",
+                        "action_resolution_continuation": game.state.action_resolution_continuation or "",
                         "setup_timer_id": game.state.setup_timer_id or "",
                         "cabo_caller": game.state.cabo_caller or ""
                     }
@@ -253,6 +256,14 @@ class RedisGameStore:
                 game.state.king_viewed_player = turn_data.get('king_viewed_player') or None
                 game.state.king_viewed_index = int(turn_data['king_viewed_index']) if turn_data.get('king_viewed_index') and turn_data['king_viewed_index'].isdigit() else None
                 game.state.turn_transition_timer_id = turn_data.get('turn_transition_timer_id') or None
+                action_resolution = turn_data.get('action_resolution')
+                game.state.action_resolution = (
+                    json.loads(action_resolution)
+                    if isinstance(action_resolution, str)
+                    else action_resolution
+                ) if action_resolution else None
+                game.state.action_resolution_timer_id = turn_data.get('action_resolution_timer_id') or None
+                game.state.action_resolution_continuation = turn_data.get('action_resolution_continuation') or None
                 game.state.setup_timer_id = turn_data.get('setup_timer_id') or None
                 game.state.cabo_caller = turn_data.get('cabo_caller') or None
             

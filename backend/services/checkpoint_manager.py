@@ -126,7 +126,7 @@ class CheckpointManager:
             game_state['drawn_card'] = None
             
         # Clear special_action if it doesn't match the phase
-        if phase not in ['waiting_for_special_action', 'king_view_phase', 'king_swap_phase'] and game_state.get('special_action'):
+        if phase not in ['action_resolution', 'waiting_for_special_action', 'king_view_phase', 'king_swap_phase'] and game_state.get('special_action'):
             logger.warning(
                 f"Healing checkpoint: Clearing special_action in {phase} for room {checkpoint_dict['room_id']}"
             )

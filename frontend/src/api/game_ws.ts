@@ -3,7 +3,7 @@ import { useCallback, useEffect } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 
 import { useRoomStore, type Player, RoomPhase } from '@/stores/game_state'
-import { useGamePlayStore, GamePhase, Suit, type Card as GameCard } from '@/stores/game_play_state'
+import { useGamePlayStore, GamePhase, Suit, type ActionResolution, type Card as GameCard } from '@/stores/game_play_state'
 import { useAuthStore } from '@/stores/auth'
 
 export interface WebSocketMessage {
@@ -139,40 +139,21 @@ const convertSpecialActionType = (backendType: string): string => {
   }
 }
 
-// Helper function to sync isTemporarilyViewed flags with visibility map
-const syncCardVisibility = (visibilityMap: any) => {
-  const { updatePlayerCards, players, setCardVisibility } = useGamePlayStore.getState()
-  const currentUserId = useAuthStore.getState().sessionId
-  
-  // Update the visibility map
-  setCardVisibility(visibilityMap)
-  
-  // Get what the current user can see
-  const visibleCards = visibilityMap[currentUserId] || []
-  
-  // Update all player cards based on the new visibility
-  players.forEach(player => {
-    const updatedCards = player.cards.map((card, index) => {
-      // Check if current user can see this card
-      const canSee = visibleCards.some((visibility: any) => {
-        // Handle both array and object formats
-        if (Array.isArray(visibility)) {
-          const [targetId, cardIdx] = visibility
-          return targetId === player.id && cardIdx === index
-        } else {
-          return visibility.player_id === player.id && visibility.card_index === index
-        }
-      })
-      
-      // Update only the isTemporarilyViewed flag
-      return {
-        ...card,
-        isTemporarilyViewed: canSee
-      }
-    })
-    updatePlayerCards(player.id, updatedCards)
-  })
-}
+const parseActionResolution = (data: any): ActionResolution => ({
+  actionId: data.action_id,
+  actionType: data.action_type,
+  playerId: data.player_id,
+  targetId: data.target_id,
+  handIndex: data.hand_index,
+  playerIndex: data.player_index,
+  targetIndex: data.target_index,
+  playedCardId: data.played_card_id,
+  drawnCardId: data.drawn_card_id,
+  playerCardId: data.player_card_id,
+  targetCardId: data.target_card_id,
+  durationMs: data.duration_ms,
+  resolvesAt: data.resolves_at,
+})
 
 const handleGameEvent = (gameEvent: GameEventMessage) => {
   const {
@@ -184,6 +165,7 @@ const handleGameEvent = (gameEvent: GameEventMessage) => {
     setStackCaller,
     clearStackCaller,
     setStackGiveTarget,
+    setActionResolution,
     setViewingIndicator,
     setCalledCabo,
     getPlayerById,
@@ -305,6 +287,16 @@ const handleGameEvent = (gameEvent: GameEventMessage) => {
       if (gameEvent.data.current_player) {
         setCurrentPlayer(gameEvent.data.current_player)
       }
+      break
+    }
+
+    case 'action_resolution_started': {
+      setActionResolution(parseActionResolution(gameEvent.data))
+      break
+    }
+
+    case 'action_resolution_completed': {
+      setActionResolution(null)
       break
     }
 
@@ -721,11 +713,6 @@ const handleGameEvent = (gameEvent: GameEventMessage) => {
 
     case 'cards_swapped': {
       swapCards(gameEvent.data.player_id, gameEvent.data.target_id, gameEvent.data.player_index, gameEvent.data.target_index)
-      
-      // Update visibility for all players affected by the swap
-      if (gameEvent.data.updated_visibility) {
-        syncCardVisibility(gameEvent.data.updated_visibility)
-      }
       break
     }
 
@@ -766,58 +753,6 @@ const handleGameEvent = (gameEvent: GameEventMessage) => {
 
     case 'king_cards_swapped': {
       swapCards(gameEvent.data.player_id, gameEvent.data.target_id, gameEvent.data.player_index, gameEvent.data.target_index)
-      
-      // Update visibility for all players affected by the King swap
-      if (gameEvent.data.updated_visibility) {
-        // This contains visibility updates for all viewers who could see the swapped cards
-        setCardVisibility(gameEvent.data.updated_visibility)
-        
-        // Now re-apply visibility to update the isTemporarilyViewed flags based on new visibility map
-        const visibleCards = gameEvent.data.updated_visibility[currentUserId] || []
-        
-        // For King swaps, we know exactly which cards were swapped
-        // Only make the swapped cards visible, not other cards of the same rank
-        const swappedPlayerCard = gameEvent.data.player_card ? parseCardString(gameEvent.data.player_card, gameEvent.data.player_card_id) : null
-        const swappedTargetCard = gameEvent.data.target_card ? parseCardString(gameEvent.data.target_card, gameEvent.data.target_card_id) : null
-        
-        // Update all player cards based on the new visibility
-        const players = useGamePlayStore.getState().players
-        players.forEach(player => {
-          const updatedCards = player.cards.map((card, index) => {
-            // Check if current user can see this card based on updated visibility
-            const canSee = visibleCards.some((visibility) => {
-              // Handle both array and object formats
-              if (Array.isArray(visibility)) {
-                const [targetId, cardIdx] = visibility
-                if (targetId === player.id && cardIdx === index) {
-                  // For King swap, verify this is actually the swapped card
-                  if (player.id === gameEvent.data.player_id && index === gameEvent.data.player_index) {
-                    // This position now has the target card
-                    return swappedTargetCard && card.rank === swappedTargetCard.rank && card.suit === swappedTargetCard.suit
-                  } else if (player.id === gameEvent.data.target_id && index === gameEvent.data.target_index) {
-                    // This position now has the player card
-                    return swappedPlayerCard && card.rank === swappedPlayerCard.rank && card.suit === swappedPlayerCard.suit
-                  } else {
-                    // Other visible cards not involved in the swap
-                    return true
-                  }
-                }
-                return false
-              } else {
-                return visibility.player_id === player.id && visibility.card_index === index
-              }
-            })
-            
-            // Update the card's visibility flag
-            return {
-              ...card,
-              isTemporarilyViewed: canSee
-            }
-          })
-          updatePlayerCards(player.id, updatedCards)
-        })
-      }
-      
       setSpecialAction({
         type: 'KING_SWAP',
         playerId: gameEvent.data.player_id || '',
@@ -962,6 +897,12 @@ const handleGameEvent = (gameEvent: GameEventMessage) => {
         if (gameState.cabo_caller) {
           setCalledCabo(gameState.cabo_caller, true)
         }
+
+        setActionResolution(
+          gameState.action_resolution
+            ? parseActionResolution(gameState.action_resolution)
+            : null,
+        )
         
         // Update room state
         // Update room phase using the room store

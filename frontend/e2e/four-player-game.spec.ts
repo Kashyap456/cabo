@@ -204,6 +204,8 @@ test('four clients complete a deterministic game with private card views', async
     await waitForState(clients, 'draw_phase', alice.id)
     await alice.page.getByTestId('draw-deck').click()
     await alice.page.getByTestId('drawn-card').click()
+    await waitForState(clients, 'action_resolution', alice.id)
+    await expect(bob.page.getByTestId('action-stack')).toBeDisabled()
     await waitForState(clients, 'turn_transition', alice.id)
     await bob.page.getByTestId('action-stack').click()
     await waitForState(clients, 'stack_called', alice.id)

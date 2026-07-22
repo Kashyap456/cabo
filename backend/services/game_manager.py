@@ -159,6 +159,7 @@ class GamePhase(Enum):
     SETUP = "setup"
     DRAW_PHASE = "draw_phase"  # Can draw a card or call cabo
     CARD_DRAWN = "card_drawn"  # Must play or replace the drawn card
+    ACTION_RESOLUTION = "action_resolution"
     WAITING_FOR_SPECIAL_ACTION = "waiting_for_special_action"
     KING_VIEW_PHASE = "king_view_phase"
     KING_SWAP_PHASE = "king_swap_phase"
@@ -196,6 +197,7 @@ class MessageType(Enum):
     SPECIAL_ACTION_TIMEOUT = "special_action_timeout"
     STACK_TURN_TRANSITION_TIMEOUT = "stack_turn_transition_timeout"
     TURN_TRANSITION_TIMEOUT = "turn_transition_timeout"
+    ACTION_RESOLUTION_TIMEOUT = "action_resolution_timeout"
     SETUP_TIMEOUT = "setup_timeout"
     NEXT_TURN = "next_turn"
     END_GAME = "end_game"
@@ -336,6 +338,11 @@ class TurnTransitionTimeoutMessage(SystemMessage):
 
 
 @dataclass
+class ActionResolutionTimeoutMessage(SystemMessage):
+    type: MessageType = MessageType.ACTION_RESOLUTION_TIMEOUT
+
+
+@dataclass
 class SetupTimeoutMessage(SystemMessage):
     type: MessageType = MessageType.SETUP_TIMEOUT
 
@@ -380,6 +387,9 @@ class GameState:
     king_viewed_index: Optional[int] = None
     stack_turn_transition_timer_id: Optional[str] = None
     turn_transition_timer_id: Optional[str] = None
+    action_resolution: Optional[Dict[str, Any]] = None
+    action_resolution_timer_id: Optional[str] = None
+    action_resolution_continuation: Optional[str] = None
     setup_timer_id: Optional[str] = None
     cabo_caller: Optional[str] = None
     final_round_started: bool = False
@@ -392,6 +402,7 @@ class GameState:
 @dataclass(frozen=True)
 class GameTimings:
     setup: float = 10.0
+    action_resolution: float = 0.9
     turn_transition: float = 5.0
     stack_transition: float = 5.0
     stack_action: float = 30.0
@@ -495,6 +506,9 @@ class CaboGame:
             elif timeout_id == self.state.turn_transition_timer_id:
                 self.message_queue.put(TurnTransitionTimeoutMessage())
                 self.state.turn_transition_timer_id = None
+            elif timeout_id == self.state.action_resolution_timer_id:
+                self.message_queue.put(ActionResolutionTimeoutMessage())
+                self.state.action_resolution_timer_id = None
             elif timeout_id == self.state.setup_timer_id:
                 self.message_queue.put(SetupTimeoutMessage())
                 self.state.setup_timer_id = None
@@ -556,6 +570,7 @@ class CaboGame:
             MessageType.SPECIAL_ACTION_TIMEOUT: self._handle_special_action_timeout,
             MessageType.STACK_TURN_TRANSITION_TIMEOUT: self._handle_stack_turn_transition_timeout,
             MessageType.TURN_TRANSITION_TIMEOUT: self._handle_turn_transition_timeout,
+            MessageType.ACTION_RESOLUTION_TIMEOUT: self._handle_action_resolution_timeout,
             MessageType.SETUP_TIMEOUT: self._handle_setup_timeout,
             MessageType.NEXT_TURN: self._handle_next_turn,
             MessageType.END_GAME: self._handle_end_game,
@@ -638,37 +653,18 @@ class CaboGame:
             "special_effect": card.is_special
         }))
 
-        if card.is_special:
-            self.state.special_action_player = message.player_id
-            self.state.special_action_timer_id = self._schedule_timeout(
-                SpecialActionTimeoutMessage(), self.timings.special_action)
-
-            if card.rank == Rank.KING:
-                # King effect: two-stage process
-                self.state.phase = GamePhase.KING_VIEW_PHASE
-                events.append(GameEvent("game_phase_changed", {
-                    "phase": "king_view_phase",
-                    "current_player": self.get_current_player().player_id
-                }))
-            else:
-                self.state.phase = GamePhase.WAITING_FOR_SPECIAL_ACTION
-                self.state.special_action_type = self._get_special_action_type(
-                    card)
-                events.append(GameEvent("game_phase_changed", {
-                    "phase": "waiting_for_special_action",
-                    "current_player": self.get_current_player().player_id,
-                    "special_action_type": self.state.special_action_type
-                }))
-        else:
-            # Start turn transition timer instead of immediate next turn
-            self.state.phase = GamePhase.TURN_TRANSITION
-            self.state.turn_transition_timer_id = self._schedule_timeout(
-                TurnTransitionTimeoutMessage(), self.timings.turn_transition)
-
-            events.append(GameEvent("game_phase_changed", {
-                "phase": "turn_transition",
-                "current_player": self.get_current_player().player_id
-            }))
+        continuation = self._prepare_post_play_continuation(
+            message.player_id, card)
+        events.extend(self._start_action_resolution(
+            "card_played",
+            {
+                "player_id": message.player_id,
+                "played_card_id": card.identity,
+                "source": "drawn_card",
+                "destination": "discard",
+            },
+            continuation,
+        ))
 
         return {
             "success": True,
@@ -713,37 +709,21 @@ class CaboGame:
             "special_effect": old_card.is_special
         }))
 
-        if old_card.is_special:
-            self.state.special_action_player = message.player_id
-            self.state.special_action_timer_id = self._schedule_timeout(
-                SpecialActionTimeoutMessage(), self.timings.special_action)
-
-            if old_card.rank == Rank.KING:
-                # King effect: two-stage process
-                self.state.phase = GamePhase.KING_VIEW_PHASE
-                events.append(GameEvent("game_phase_changed", {
-                    "phase": "king_view_phase",
-                    "current_player": self.get_current_player().player_id
-                }))
-            else:
-                self.state.phase = GamePhase.WAITING_FOR_SPECIAL_ACTION
-                self.state.special_action_type = self._get_special_action_type(
-                    old_card)
-                events.append(GameEvent("game_phase_changed", {
-                    "phase": "waiting_for_special_action",
-                    "current_player": self.get_current_player().player_id,
-                    "special_action_type": self.state.special_action_type
-                }))
-        else:
-            # Start turn transition timer instead of immediate next turn
-            self.state.phase = GamePhase.TURN_TRANSITION
-            self.state.turn_transition_timer_id = self._schedule_timeout(
-                TurnTransitionTimeoutMessage(), self.timings.turn_transition)
-
-            events.append(GameEvent("game_phase_changed", {
-                "phase": "turn_transition",
-                "current_player": self.get_current_player().player_id
-            }))
+        continuation = self._prepare_post_play_continuation(
+            message.player_id, old_card)
+        events.extend(self._start_action_resolution(
+            "card_replaced",
+            {
+                "player_id": message.player_id,
+                "hand_index": message.hand_index,
+                "played_card_id": old_card.identity,
+                "drawn_card_id": current_player.hand[
+                    message.hand_index].identity,
+                "source": "drawn_card",
+                "destination": "hand_and_discard",
+            },
+            continuation,
+        ))
 
         return {
             "success": True,
@@ -753,6 +733,10 @@ class CaboGame:
 
     def _handle_call_stack(self, message: CallStackMessage) -> Dict[str, Any]:
         """Handle initial stack call (Phase 1)"""
+        if self.state.phase == GamePhase.ACTION_RESOLUTION:
+            return {"success": False,
+                    "error": "Cannot call stack while an action is resolving"}
+
         if self.state.played_card is None:
             return {"success": False, "error": "No card to stack on"}
 
@@ -1413,19 +1397,23 @@ class CaboGame:
             "player_id": player.player_id,
             "target": target_player.name,
             "target_id": target_player.player_id,
-            "player_card": str(player_card),
             "player_card_id": player_card.identity,
-            "target_card": str(target_card),
             "target_card_id": target_card.identity,
             "player_index": message.own_index,
             "target_index": message.target_index,
-            # Send all updated visibilities
-            "updated_visibility": dict(self.state.card_visibility)
         }))
-
-        # Transition to next phase (stack or turn transition)
-        phase_event = self._transition_after_special_action()
-        events.append(phase_event)
+        events.extend(self._start_action_resolution(
+            "cards_swapped",
+            {
+                "player_id": player.player_id,
+                "target_id": target_player.player_id,
+                "player_index": message.own_index,
+                "target_index": message.target_index,
+                "player_card_id": player_card.identity,
+                "target_card_id": target_card.identity,
+            },
+            "after_special_action",
+        ))
 
         return {
             "success": True,
@@ -1568,19 +1556,23 @@ class CaboGame:
             "player_id": player.player_id,
             "target": target_player.name,
             "target_id": target_player.player_id,
-            "player_card": str(player_card),
             "player_card_id": player_card.identity,
-            "target_card": str(target_card),
             "target_card_id": target_card.identity,
             "player_index": message.own_index,
             "target_index": message.target_index,
-            # Send all updated visibilities
-            "updated_visibility": dict(self.state.card_visibility)
         }))
-
-        # Transition to next phase (stack or turn transition)
-        phase_event = self._transition_after_special_action()
-        events.append(phase_event)
+        events.extend(self._start_action_resolution(
+            "king_cards_swapped",
+            {
+                "player_id": player.player_id,
+                "target_id": target_player.player_id,
+                "player_index": message.own_index,
+                "target_index": message.target_index,
+                "player_card_id": player_card.identity,
+                "target_card_id": target_card.identity,
+            },
+            "after_special_action",
+        ))
 
         return {
             "success": True,
@@ -1615,6 +1607,13 @@ class CaboGame:
 
     def _handle_special_action_timeout(self, message: SpecialActionTimeoutMessage) -> Dict[str, Any]:
         """Handle special action timeout"""
+        if self.state.phase not in {
+            GamePhase.WAITING_FOR_SPECIAL_ACTION,
+            GamePhase.KING_VIEW_PHASE,
+            GamePhase.KING_SWAP_PHASE,
+        }:
+            return {"success": False, "error": "Not in a special action phase"}
+
         # Clear special action state
         self._clear_special_action_state()
         self._clear_king_state()
@@ -1703,6 +1702,104 @@ class CaboGame:
             "next_messages": [NextTurnMessage()]
         }
 
+    def _prepare_post_play_continuation(
+        self, player_id: str, played_card: Card
+    ) -> str:
+        if not played_card.is_special:
+            return GamePhase.TURN_TRANSITION.value
+
+        self.state.special_action_player = player_id
+        if played_card.rank == Rank.KING:
+            self.state.special_action_type = "king_effect"
+            return GamePhase.KING_VIEW_PHASE.value
+
+        self.state.special_action_type = self._get_special_action_type(
+            played_card)
+        return GamePhase.WAITING_FOR_SPECIAL_ACTION.value
+
+    def _start_action_resolution(
+        self,
+        action_type: str,
+        action_data: Dict[str, Any],
+        continuation: str,
+    ) -> List[GameEvent]:
+        action_id = str(uuid.uuid4())
+        timer_id = self._schedule_timeout(
+            ActionResolutionTimeoutMessage(),
+            self.timings.action_resolution,
+        )
+        resolves_at = self.pending_timeouts[timer_id]
+        resolution = {
+            "action_id": action_id,
+            "action_type": action_type,
+            **action_data,
+            "duration_ms": round(self.timings.action_resolution * 1000),
+            "resolves_at": round(resolves_at * 1000),
+        }
+
+        self.state.phase = GamePhase.ACTION_RESOLUTION
+        self.state.action_resolution = resolution
+        self.state.action_resolution_timer_id = timer_id
+        self.state.action_resolution_continuation = continuation
+
+        return [
+            GameEvent("action_resolution_started", resolution),
+            GameEvent("game_phase_changed", {
+                "phase": GamePhase.ACTION_RESOLUTION.value,
+                "current_player": self.get_current_player().player_id,
+                "action_id": action_id,
+            }),
+        ]
+
+    def _handle_action_resolution_timeout(
+        self, message: ActionResolutionTimeoutMessage
+    ) -> Dict[str, Any]:
+        if (self.state.phase != GamePhase.ACTION_RESOLUTION or
+                not self.state.action_resolution):
+            return {"success": False, "error": "No action is resolving"}
+
+        resolution = self.state.action_resolution
+        continuation = self.state.action_resolution_continuation
+        if self.state.action_resolution_timer_id:
+            self.pending_timeouts.pop(
+                self.state.action_resolution_timer_id, None)
+        self.state.action_resolution = None
+        self.state.action_resolution_timer_id = None
+        self.state.action_resolution_continuation = None
+
+        events = [GameEvent("action_resolution_completed", {
+            "action_id": resolution["action_id"],
+            "action_type": resolution["action_type"],
+        })]
+
+        if continuation == "after_special_action":
+            events.append(self._transition_after_special_action())
+        elif continuation == GamePhase.TURN_TRANSITION.value:
+            self.state.phase = GamePhase.TURN_TRANSITION
+            self.state.turn_transition_timer_id = self._schedule_timeout(
+                TurnTransitionTimeoutMessage(), self.timings.turn_transition)
+            events.append(GameEvent("game_phase_changed", {
+                "phase": GamePhase.TURN_TRANSITION.value,
+                "current_player": self.get_current_player().player_id,
+            }))
+        elif continuation in {
+            GamePhase.WAITING_FOR_SPECIAL_ACTION.value,
+            GamePhase.KING_VIEW_PHASE.value,
+        }:
+            self.state.phase = GamePhase(continuation)
+            self.state.special_action_timer_id = self._schedule_timeout(
+                SpecialActionTimeoutMessage(), self.timings.special_action)
+            events.append(GameEvent("game_phase_changed", {
+                "phase": continuation,
+                "current_player": self.get_current_player().player_id,
+                "special_action_type": self.state.special_action_type,
+            }))
+        else:
+            return {"success": False,
+                    "error": f"Unknown resolution continuation: {continuation}"}
+
+        return {"success": True, "events": events}
+
     def get_current_player(self) -> Player:
         return self.players[self.state.current_player_index]
 
@@ -1764,6 +1861,7 @@ class CaboGame:
                 if visible_cards  # Only include if not empty
             },
             "stack_caller": self.state.stack_caller,
+            "action_resolution": self.state.action_resolution,
             "cabo_caller": self.state.cabo_caller,
             "final_round_started": self.state.final_round_started,
             "special_action": {

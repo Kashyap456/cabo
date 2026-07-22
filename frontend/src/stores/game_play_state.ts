@@ -44,6 +44,7 @@ export enum GamePhase {
   SETUP = 'setup',
   DRAW_PHASE = 'draw_phase',  // Can draw a card or call cabo
   CARD_DRAWN = 'card_drawn',  // Must play or replace the drawn card
+  ACTION_RESOLUTION = 'action_resolution',
   WAITING_FOR_SPECIAL_ACTION = 'waiting_for_special_action',
   KING_VIEW_PHASE = 'king_view_phase',
   KING_SWAP_PHASE = 'king_swap_phase',
@@ -77,6 +78,22 @@ export interface StackGiveTarget {
   fromPlayer: string  // Who is giving the card
   toPlayer: string    // Who is receiving the card
   targetCardIndex?: number  // Where the target's card was removed from
+}
+
+export interface ActionResolution {
+  actionId: string
+  actionType: string
+  playerId: string
+  targetId?: string
+  handIndex?: number
+  playerIndex?: number
+  targetIndex?: number
+  playedCardId?: string
+  drawnCardId?: string
+  playerCardId?: string
+  targetCardId?: string
+  durationMs: number
+  resolvesAt: number
 }
 
 export interface EndGameData {
@@ -129,6 +146,9 @@ export interface GamePlayState {
   
   // Stack give target - for opponent stack success
   stackGiveTarget: StackGiveTarget | null
+
+  // Server-authoritative period reserved for presenting an accepted action.
+  actionResolution: ActionResolution | null
   
   // Currently being viewed card (for visual indication)
   viewingIndicator: { playerId: string; cardIndex: number } | null
@@ -158,6 +178,7 @@ export interface GamePlayState {
   setStackCaller: (stackCaller: StackCaller | null) => void
   clearStackCaller: () => void
   setStackGiveTarget: (target: StackGiveTarget | null) => void
+  setActionResolution: (resolution: ActionResolution | null) => void
   setViewingIndicator: (indicator: { playerId: string; cardIndex: number } | null) => void
   setCalledCabo: (playerId: string) => void
   resetGameState: () => void
@@ -192,6 +213,7 @@ export const useGamePlayStore = create<GamePlayState>((set, get) => ({
   selectedCards: [],
   stackCaller: null,
   stackGiveTarget: null,
+  actionResolution: null,
   viewingIndicator: null,
   caboCalledBy: null,
   finalRoundStarted: false,
@@ -272,6 +294,7 @@ export const useGamePlayStore = create<GamePlayState>((set, get) => ({
   clearStackCaller: () => set({ stackCaller: null }),
   
   setStackGiveTarget: (target) => set({ stackGiveTarget: target }),
+  setActionResolution: (resolution) => set({ actionResolution: resolution }),
   
   setViewingIndicator: (indicator) => set({ viewingIndicator: indicator }),
   
@@ -297,6 +320,7 @@ export const useGamePlayStore = create<GamePlayState>((set, get) => ({
     selectedCards: [],
     stackCaller: null,
     stackGiveTarget: null,
+    actionResolution: null,
     caboCalledBy: null,
     finalRoundStarted: false,
     endGameData: null
@@ -440,6 +464,20 @@ export const useGamePlayStore = create<GamePlayState>((set, get) => ({
       players: state.players.map(p =>
         p.id === playerId ? { ...p, cards: updatedCards } : 
         p.id === targetPlayerId ? { ...p, cards: updatedTargetCards } : p
+      ),
+      cardVisibility: Object.fromEntries(
+        Object.entries(state.cardVisibility).map(([viewerId, entries]) => [
+          viewerId,
+          entries.map(([visiblePlayerId, visibleCardIndex]) => {
+            if (visiblePlayerId === playerId && visibleCardIndex === cardIndex1) {
+              return [targetPlayerId, cardIndex2] as [string, number]
+            }
+            if (visiblePlayerId === targetPlayerId && visibleCardIndex === cardIndex2) {
+              return [playerId, cardIndex1] as [string, number]
+            }
+            return [visiblePlayerId, visibleCardIndex] as [string, number]
+          }),
+        ]),
       ),
       drawnCard: null
     }))
