@@ -96,6 +96,16 @@ export interface ActionResolution {
   resolvesAt: number
 }
 
+export interface StackFailure {
+  playerId: string
+  playerName: string
+  attemptedPlayerId: string
+  attemptedIndex: number
+  attemptedCard: Card
+  expectedCard: Card
+  penaltyCardId?: string
+}
+
 export interface EndGameData {
   winnerId: string
   winnerName: string
@@ -149,6 +159,9 @@ export interface GamePlayState {
 
   // Server-authoritative period reserved for presenting an accepted action.
   actionResolution: ActionResolution | null
+
+  // Public presentation of an incorrect stack and its penalty.
+  stackFailure: StackFailure | null
   
   // Currently being viewed card (for visual indication)
   viewingIndicator: { playerId: string; cardIndex: number } | null
@@ -179,6 +192,7 @@ export interface GamePlayState {
   clearStackCaller: () => void
   setStackGiveTarget: (target: StackGiveTarget | null) => void
   setActionResolution: (resolution: ActionResolution | null) => void
+  setStackFailure: (failure: StackFailure | null) => void
   setViewingIndicator: (indicator: { playerId: string; cardIndex: number } | null) => void
   setCalledCabo: (playerId: string) => void
   resetGameState: () => void
@@ -214,6 +228,7 @@ export const useGamePlayStore = create<GamePlayState>((set, get) => ({
   stackCaller: null,
   stackGiveTarget: null,
   actionResolution: null,
+  stackFailure: null,
   viewingIndicator: null,
   caboCalledBy: null,
   finalRoundStarted: false,
@@ -295,6 +310,7 @@ export const useGamePlayStore = create<GamePlayState>((set, get) => ({
   
   setStackGiveTarget: (target) => set({ stackGiveTarget: target }),
   setActionResolution: (resolution) => set({ actionResolution: resolution }),
+  setStackFailure: (failure) => set({ stackFailure: failure }),
   
   setViewingIndicator: (indicator) => set({ viewingIndicator: indicator }),
   
@@ -321,6 +337,7 @@ export const useGamePlayStore = create<GamePlayState>((set, get) => ({
     stackCaller: null,
     stackGiveTarget: null,
     actionResolution: null,
+    stackFailure: null,
     caboCalledBy: null,
     finalRoundStarted: false,
     endGameData: null

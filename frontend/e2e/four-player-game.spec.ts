@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { devices, expect, test } from '@playwright/test'
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 
 const backendUrl = 'http://127.0.0.1:4201'
@@ -99,8 +99,14 @@ async function waitForState(
   )
 }
 
-async function createClient(browser: Browser, name: string): Promise<Client> {
-  const context = await browser.newContext()
+async function createClient(
+  browser: Browser,
+  name: string,
+  mobile = false,
+): Promise<Client> {
+  const context = await browser.newContext(
+    mobile ? { ...devices['iPhone 13'] } : undefined,
+  )
   const sessionResponse = await context.request.post(
     `${backendUrl}/api/sessions/`,
     { data: { nickname: name } },
@@ -114,8 +120,8 @@ test('four clients complete a deterministic game with private card views', async
   browser,
 }, testInfo) => {
   const clients = await Promise.all(
-    ['Alice', 'Bob', 'Carmen', 'Dmitri'].map((name) =>
-      createClient(browser, name),
+    ['Alice', 'Bob', 'Carmen', 'Dmitri'].map((name, index) =>
+      createClient(browser, name, index === 0),
     ),
   )
   const [alice, bob, carmen, dmitri] = clients
@@ -276,7 +282,7 @@ test('four clients complete a deterministic game with private card views', async
     )
     await alice.page.waitForTimeout(700)
     await testInfo.attach('public-two-hand-swap', {
-      body: await alice.page.screenshot(),
+      body: await carmen.page.screenshot(),
       contentType: 'image/png',
     })
 
@@ -300,11 +306,40 @@ test('four clients complete a deterministic game with private card views', async
     await waitForState(clients, 'stack_called', dmitri.id)
     await selectCard(alice.page, alice.id, 1)
     await waitForState(clients, 'stack_turn_transition', dmitri.id)
+    await Promise.all(
+      clients.map(async ({ page }) => {
+        const stage = page.getByTestId('stack-failure-stage')
+        await expect(stage).toHaveAttribute('data-player-id', alice.id)
+        await visibleLocatorCard(
+          stage.getByTestId('stack-expected-card'),
+          13,
+          'clubs',
+        )
+        await visibleLocatorCard(
+          stage.getByTestId('stack-attempted-card'),
+          5,
+          'clubs',
+        )
+        await hiddenLocatorCard(stage.getByTestId('stack-penalty-card'))
+        await expect(page.getByTestId('action-stack')).toBeDisabled()
+      }),
+    )
+    await alice.page.waitForTimeout(1_000)
+    await testInfo.attach('incorrect-stack-result', {
+      body: await alice.page.screenshot(),
+      contentType: 'image/png',
+    })
+
+    await waitForState(clients, 'draw_phase', alice.id)
+    await Promise.all(
+      clients.map(({ page }) =>
+        expect(page.getByTestId('stack-failure-stage')).toHaveCount(0),
+      ),
+    )
     await openHand(alice.page, alice.id)
     await expect(handCard(alice.page, alice.id, 4)).toBeVisible()
 
     // Alice discards 5H; Bob correctly self-stacks his 5D.
-    await waitForState(clients, 'draw_phase', alice.id)
     await alice.page.getByTestId('draw-deck').click()
     await alice.page.getByTestId('drawn-card').click()
     await waitForState(clients, 'action_resolution', alice.id)

@@ -14,6 +14,7 @@ import ActionPanel from './ActionPanel'
 import ActionResolutionStage from './ActionResolutionStage'
 import HandTray from './HandTray'
 import PlayerPosition from './PlayerPosition'
+import StackFailureStage from './StackFailureStage'
 import { calculatePlayerPositions } from '@/utils/tablePositions'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { useCardVisibility } from '@/hooks/useCardVisibility'
@@ -151,10 +152,10 @@ export default function RoomView() {
   ])
 
   useEffect(() => {
-    if (gamePlayState.actionResolution) {
+    if (gamePlayState.actionResolution || gamePlayState.stackFailure) {
       setFocusedPlayerId(null)
     }
-  }, [gamePlayState.actionResolution])
+  }, [gamePlayState.actionResolution, gamePlayState.stackFailure])
 
   // Handle deck click
   const handleDeckClick = () => {
@@ -417,7 +418,9 @@ export default function RoomView() {
                 isCurrentPlayer={player.isCurrentPlayer}
                 isTurn={player.isTurn}
                 isFocused={focusedPlayerId === player.id}
-                isDisabled={Boolean(gamePlayState.actionResolution)}
+                isDisabled={Boolean(
+                  gamePlayState.actionResolution || gamePlayState.stackFailure,
+                )}
                 score={playerRanking?.score}
                 rank={playerRanking?.rank}
                 isEndGame={isEndGame}
@@ -429,7 +432,10 @@ export default function RoomView() {
           })}
         </div>
 
-        {isInGame && focusedPlayer && !gamePlayState.actionResolution && (
+        {isInGame &&
+          focusedPlayer &&
+          !gamePlayState.actionResolution &&
+          !gamePlayState.stackFailure && (
             <HandTray
               player={focusedPlayer}
               onClose={() => setFocusedPlayerId(null)}
@@ -442,6 +448,7 @@ export default function RoomView() {
           resolution={gamePlayState.actionResolution}
           players={unifiedPlayers}
         />
+        <StackFailureStage failure={gamePlayState.stackFailure} />
 
         {/* Center content - changes based on phase */}
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10">

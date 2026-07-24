@@ -905,6 +905,8 @@ class CaboGame:
                     "player_id": original_player.player_id,
                     "attempted_card": str(stack_card),
                     "attempted_card_id": stack_card.identity,
+                    "expected_card": str(played_card),
+                    "expected_card_id": played_card.identity,
                     "target_player_id": message.target_player_id,
                     "target_player_index": message.card_index,
                     "penalty_card": str(drawn_card) if drawn_card else None,

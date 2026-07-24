@@ -166,6 +166,7 @@ const handleGameEvent = (gameEvent: GameEventMessage) => {
     clearStackCaller,
     setStackGiveTarget,
     setActionResolution,
+    setStackFailure,
     setViewingIndicator,
     setCalledCabo,
     getPlayerById,
@@ -243,6 +244,10 @@ const handleGameEvent = (gameEvent: GameEventMessage) => {
       }
       
       setPhase(newPhase as GamePhase)
+
+      if (newPhase !== GamePhase.STACK_TURN_TRANSITION) {
+        setStackFailure(null)
+      }
       
       // When transitioning from SETUP to DRAW_PHASE, hide all temporarily viewed cards  
       if (newPhase === 'draw_phase') {
@@ -307,6 +312,7 @@ const handleGameEvent = (gameEvent: GameEventMessage) => {
       
       // When turn changes, we're in the draw phase
       setPhase(GamePhase.DRAW_PHASE)
+      setStackFailure(null)
       
       // Clear special action when turn changes
       setSpecialAction(null)
@@ -535,6 +541,30 @@ const handleGameEvent = (gameEvent: GameEventMessage) => {
     }
 
     case 'stack_failed': {
+      if (
+        gameEvent.data.attempted_card &&
+        gameEvent.data.attempted_card_id &&
+        gameEvent.data.expected_card &&
+        gameEvent.data.expected_card_id
+      ) {
+        setStackFailure({
+          playerId: gameEvent.data.player_id,
+          playerName: gameEvent.data.player,
+          attemptedPlayerId:
+            gameEvent.data.target_player_id ?? gameEvent.data.player_id,
+          attemptedIndex: gameEvent.data.target_player_index,
+          attemptedCard: parseCardString(
+            gameEvent.data.attempted_card,
+            gameEvent.data.attempted_card_id,
+          ),
+          expectedCard: parseCardString(
+            gameEvent.data.expected_card,
+            gameEvent.data.expected_card_id,
+          ),
+          penaltyCardId: gameEvent.data.penalty_card_id,
+        })
+      }
+
       // Remove penalty card from deck (for animation)
       if (gameEvent.data.penalty_card_id) {
         const currentDeck = useGamePlayStore.getState().deckCards.filter(id => id !== gameEvent.data.penalty_card_id)
@@ -903,6 +933,7 @@ const handleGameEvent = (gameEvent: GameEventMessage) => {
             ? parseActionResolution(gameState.action_resolution)
             : null,
         )
+        setStackFailure(null)
         
         // Update room state
         // Update room phase using the room store
